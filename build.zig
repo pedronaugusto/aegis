@@ -81,7 +81,7 @@ pub fn dev(b: *std.Build, tools: type) void {
     run_catalogue.addArgs(&examples);
     b.step("catalogue", "Require every module's contract, layout, kernels, mode cases and example; print the contract table").dependOn(&run_catalogue.step);
 
-    preflight.addCi(b, p, .{ .tests = test_step, .portable_tests = true, .bench = .{
+    preflight.addCi(b, p, .{ .tests = test_step, .bench = .{
         .programs = &.{ .{ .name = "owners", .source = "bench/owners.zig" }, .{ .name = "numeric", .source = "bench/numeric.zig" }, .{ .name = "choices", .source = "bench/choices.zig" }, .{ .name = "bytes", .source = "bench/bytes.zig" }, .{ .name = "guarded-bounded", .source = "bench/a67.zig" }, .{ .name = "handles-input", .source = "bench/handles_input.zig" }, .{ .name = "gaps", .source = "bench/gaps.zig" }, .{ .name = "state", .source = "bench/state.zig" }, .{ .name = "scope", .source = "bench/scope.zig" }, .{ .name = "a11", .source = "bench/a11.zig" } },
         .imports = tools.preflight.Bench.importsFrom(benchImports),
         .target = target,
@@ -324,9 +324,8 @@ fn contractModule(b: *std.Build, p: *std.Build, source: []const u8, target: std.
 // one hosted job, and `contracts` runs them all.
 fn contractGroups(b: *std.Build) void {
     const groups = [_]struct { name: []const u8, description: []const u8, steps: []const []const u8 }{
-        .{ .name = "contracts-values", .description = "Run the value and owner contracts: paired kernels, layouts, the ABI and the portable profiles", .steps = &.{ "check-negative", "check-parity", "check-contracts", "check-secret-bytes", "check-layouts", "check-flat-profiles" } },
+        .{ .name = "contracts-values", .description = "Run the value, owner and published-module contracts: paired kernels, layouts, the ABI, the portable profiles and the mode matrix", .steps = &.{ "check-negative", "check-parity", "check-contracts", "check-secret-bytes", "check-layouts", "check-flat-profiles", "check-modes", "check-a67", "check-handles-input", "check-a10", "check-a12", "check-consumer" } },
         .{ .name = "contracts-choices", .description = "Run the A5 choice contracts", .steps = &.{ "check-choices", "check-choices-negative" } },
-        .{ .name = "contracts-published", .description = "Run the mode matrix and the published-module gates", .steps = &.{ "check-modes", "check-a67", "check-handles-input", "check-a10", "check-a12", "check-consumer" } },
     };
     const all = b.step("contracts", "Run every contract group");
     for (groups) |group| {
