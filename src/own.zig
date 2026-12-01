@@ -9,28 +9,6 @@ const diagnostics = builtin.optimize == .debug;
 /// stops a second release and any use after one. A double release of a handle owner closes a
 /// descriptor the system may already have given to another file.
 const checked = std.debug.runtime_safety;
-/// The owner's address is bound once, at its first use, and only read after: read-only borrows may run
-/// on several tasks at once, so the bind is one compare-and-swap from unbound (0), never a store per borrow.
-/// ReleaseFast and ReleaseSmall keep neither field: the owner is exactly its payload.
-const State = struct {
-    live: if (checked) bool else void = if (checked) true else {},
-    address: if (diagnostics) std.atomic.Value(usize) else void = if (diagnostics) .init(0) else {},
-};
-
-fn bind(state: *State, address: *const anyopaque) void {
-    if (checked and !state.live) @panic("own: an owner used after its release");
-    if (diagnostics) {
-        const wanted = @intFromPtr(address);
-        const bound = state.address.load(.monotonic);
-        if (bound == 0) {
-            if (state.address.cmpxchgStrong(0, wanted, .monotonic, .monotonic)) |other| if (other != wanted) @panic("own: an owner copied after it was bound");
-        } else if (bound != wanted) @panic("own: an owner copied after it was bound");
-    }
-}
-fn consume(state: *State) void {
-    if (checked) state.live = false;
-}
-
 /// Never copy a bound owner. Borrows end on mutation, transfer or cleanup. Debug and ReleaseSafe stop a
 /// second release and any use after one; Debug also stops a copy made after the owner was bound.
 /// This cannot detect pre-binding copies, reflection or omitted deinit.
@@ -110,10 +88,30 @@ fn Owner(comptime T: type, comptime with_io: bool, comptime cleanup: if (with_io
         const Self = @This();
         /// Private: access only through a live owner.
         aegis_data: T,
-        /// Private: the live flag where runtime safety is on, and Debug's address witness.
-        aegis_state: State = .{},
+        /// Private: the live flag where runtime safety is on, and Debug's address witness. The owner's
+        /// address is bound once, at its first use, and only read after: read-only borrows may run on
+        /// several tasks at once, so the bind is one compare-and-swap from unbound (0), never a store per
+        /// borrow. ReleaseFast and ReleaseSmall keep neither part: the owner is exactly its payload.
+        aegis_state: struct {
+            live: if (checked) bool else void = if (checked) true else {},
+            address: if (diagnostics) std.atomic.Value(usize) else void = if (diagnostics) .init(0) else {},
+        } = .{},
         pub fn init(value: T) Self {
             return .{ .aegis_data = value };
+        }
+        fn bind(self: *Self) void {
+            const state = &self.aegis_state;
+            if (checked and !state.live) @panic("own: an owner used after its release");
+            if (diagnostics) {
+                const wanted = @intFromPtr(self);
+                const bound = state.address.load(.monotonic);
+                if (bound == 0) {
+                    if (state.address.cmpxchgStrong(0, wanted, .monotonic, .monotonic)) |other| if (other != wanted) @panic("own: an owner copied after it was bound");
+                } else if (bound != wanted) @panic("own: an owner copied after it was bound");
+            }
+        }
+        fn consume(self: *Self) void {
+            if (checked) self.aegis_state.live = false;
         }
         /// Takes the payload out of `source` by its `moveInto` when `T` declares one, else by assignment,
         /// and consumes `source`. For a payload that must not exist twice, such as a Budget reservation:
@@ -129,20 +127,20 @@ fn Owner(comptime T: type, comptime with_io: bool, comptime cleanup: if (with_io
         /// keeps a holder from releasing it: only what a body acquired, or took out of an owner, is its
         /// to close. The lend ends on mutation, transfer or cleanup of the owner.
         pub fn borrow(self: *Self) *const T {
-            bind(&self.aegis_state, self);
+            self.bind();
             return &self.aegis_data;
         }
         pub fn borrowMut(self: *Self) *T {
-            bind(&self.aegis_state, self);
+            self.bind();
             return &self.aegis_data;
         }
         /// Transfers into uninitialized disjoint wrapper storage; destination binds on first use.
         pub fn moveInto(self: *Self, destination: *Self) void {
-            bind(&self.aegis_state, self);
+            self.bind();
             if (checked and self == destination) @panic("own: an owner moved into itself");
             destination.* = .{ .aegis_data = undefined };
             moves.into(T, &self.aegis_data, &destination.aegis_data);
-            consume(&self.aegis_state);
+            self.consume();
         }
         /// Transfers into a fresh owner returned by value, as `moveInto` does: binds and consumes `self`; the
         /// result binds at its first use, so it may be moved freely until then, as after `init`.
@@ -154,21 +152,21 @@ fn Owner(comptime T: type, comptime with_io: bool, comptime cleanup: if (with_io
         }
         /// Transfers payload into uninitialized disjoint storage; deinit is no longer owed.
         pub fn take(self: *Self, destination: *T) void {
-            bind(&self.aegis_state, self);
+            self.bind();
             moves.into(T, &self.aegis_data, destination);
-            consume(&self.aegis_state);
+            self.consume();
         }
         /// Runs exactly once, without implicit waiting, allocation or unwind on abort. An owner released
         /// through `Io` takes it here: `deinit(io)`.
         pub const deinit = if (with_io) deinitIo else deinitPlain;
         fn deinitPlain(self: *Self) void {
-            bind(&self.aegis_state, self);
-            consume(&self.aegis_state);
+            self.bind();
+            self.consume();
             cleanup(&self.aegis_data);
         }
         fn deinitIo(self: *Self, io: std.Io) void {
-            bind(&self.aegis_state, self);
-            consume(&self.aegis_state);
+            self.bind();
+            self.consume();
             cleanup(&self.aegis_data, io);
         }
     };

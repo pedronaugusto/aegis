@@ -4,6 +4,10 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 
 ## [Unreleased]
 
+### Changed
+
+- `own.Owned` and `own.OwnedIo` write their internal state's type in place (`aegis_state`, a live flag and Debug's address witness), as `own.MustUse` writes its own, where it was a private type no caller could name (glint Z012). The owner's size, layout and behaviour are unchanged.
+
 ## [0.5.0] - 2026-11-25
 
 ### Breaking
