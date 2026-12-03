@@ -67,12 +67,12 @@ pub const Timing = struct {
     /// No DIT register reads this: every bit but the mode's is reserved as zero.
     const untouched = std.math.maxInt(u64);
 
-    const in_target = builtin.cpu.arch == .aarch64 and std.Target.aarch64.featureSetHas(builtin.cpu.features, .dit);
+    const in_target = builtin.target.cpu.arch == .aarch64 and std.Target.aarch64.featureSetHas(builtin.target.cpu.features, .dit);
 
     /// Whether this build can set the processor's data-independent timing mode: an AArch64
     /// target that has FEAT_DIT, or AArch64 Linux, where the kernel says at run time whether the
     /// processor has it (a baseline AArch64 build runs on processors with and without it).
-    pub const available = builtin.cpu.arch == .aarch64 and (in_target or builtin.os.tag == .linux);
+    pub const available = builtin.target.cpu.arch == .aarch64 and (in_target or builtin.target.os.tag == .linux);
 
     /// Whether this processor has the mode: known at compile time where the target has it, asked
     /// of the kernel once otherwise (HWCAP_DIT), since setting it on a processor without it traps.

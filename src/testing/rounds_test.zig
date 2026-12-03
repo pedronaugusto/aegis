@@ -1068,7 +1068,7 @@ test "A7 own.readOpened reads what an open file holds, not the length it states,
 
 test "A7 an in-tree .gitignore a symbolic link stands for is refused by the open, and readOpened reads the file opened so" {
     // A link needs a privilege on Windows that a test does not have.
-    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    if (builtin.target.os.tag == .windows) return error.SkipZigTest;
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
     try tmp.dir.writeFile(t.io, .{ .sub_path = "elsewhere", .data = "*.o\n" });
@@ -1078,7 +1078,7 @@ test "A7 an in-tree .gitignore a symbolic link stands for is refused by the open
     // ELOOP, which std names SymLinkLoop. FreeBSD's open says EMLINK for a link under O_NOFOLLOW (open(2)),
     // whatever file system holds it, and std 0.17 leaves that errno unnamed (Unexpected), so the open is
     // made as std makes it and the system's answer read.
-    if (builtin.os.tag == .freebsd) {
+    if (builtin.target.os.tag == .freebsd) {
         const refused = std.c.openat(tmp.dir.handle, ".gitignore", .{ .NOFOLLOW = true, .CLOEXEC = true });
         try t.expectEqual(@as(c_int, -1), refused);
         try t.expectEqual(std.c.E.MLINK, std.c.errno(refused));

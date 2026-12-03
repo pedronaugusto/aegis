@@ -70,7 +70,7 @@ pub fn timingSpan(comptime wrapped: bool, value: *const [32]u8) u8 {
         defer timing.end();
         return fold(value);
     }
-    const available = builtin.cpu.arch == .aarch64 and (direct_in_target or builtin.os.tag == .linux);
+    const available = builtin.target.cpu.arch == .aarch64 and (direct_in_target or builtin.target.os.tag == .linux);
     if (comptime !available) return fold(value);
     const untouched = std.math.maxInt(u64);
     var previous: u64 = untouched;
@@ -97,7 +97,7 @@ fn fold(value: *const [32]u8) u8 {
     return sum;
 }
 
-const direct_in_target = builtin.cpu.arch == .aarch64 and std.Target.aarch64.featureSetHas(builtin.cpu.features, .dit);
+const direct_in_target = builtin.target.cpu.arch == .aarch64 and std.Target.aarch64.featureSetHas(builtin.target.cpu.features, .dit);
 var direct_detection: std.atomic.Value(u8) = .init(0);
 
 fn directSupported() bool {

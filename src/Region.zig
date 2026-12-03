@@ -15,7 +15,7 @@ const checked = builtin.optimize == .debug or builtin.optimize == .safe;
 
 /// Whether this target reserves address space. Elsewhere (wasm, freestanding) a region is a
 /// caller's buffer, `fixed`, with the same type and operations.
-pub const can_reserve = builtin.os.tag == .windows or builtin.os.tag == .linux or builtin.os.tag.isDarwin() or builtin.os.tag.isBSD();
+pub const can_reserve = builtin.target.os.tag == .windows or builtin.target.os.tag == .linux or builtin.target.os.tag.isDarwin() or builtin.target.os.tag.isBSD();
 
 /// Commits grow by at least this much, doubling with the region up to `max_step`.
 const min_step = 64 * 1024;
