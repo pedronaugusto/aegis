@@ -82,7 +82,7 @@ pub fn dev(b: *std.Build, tools: type) void {
     b.step("catalogue", "Require every module's contract, layout, kernels, mode cases and example; print the contract table").dependOn(&run_catalogue.step);
 
     preflight.addCi(b, p, .{ .tests = test_step, .bench = .{
-        .programs = &.{ .{ .name = "owners", .source = "bench/owners.zig" }, .{ .name = "numeric", .source = "bench/numeric.zig" }, .{ .name = "choices", .source = "bench/choices.zig" }, .{ .name = "bytes", .source = "bench/bytes.zig" }, .{ .name = "guarded-bounded", .source = "bench/a67.zig" }, .{ .name = "handles-input", .source = "bench/handles_input.zig" }, .{ .name = "gaps", .source = "bench/gaps.zig" }, .{ .name = "state", .source = "bench/state.zig" }, .{ .name = "scope", .source = "bench/scope.zig" }, .{ .name = "a11", .source = "bench/a11.zig" } },
+        .programs = &.{ .{ .name = "owners", .source = "bench/owners.zig" }, .{ .name = "numeric", .source = "bench/numeric.zig" }, .{ .name = "choices", .source = "bench/choices.zig" }, .{ .name = "bytes", .source = "bench/bytes.zig" }, .{ .name = "guarded-bounded", .source = "bench/a67.zig" }, .{ .name = "handles-input", .source = "bench/handles_input.zig" }, .{ .name = "gaps", .source = "bench/gaps.zig" }, .{ .name = "state", .source = "bench/state.zig" }, .{ .name = "scope", .source = "bench/scope.zig" }, .{ .name = "a11", .source = "bench/a11.zig" }, .{ .name = "replaces", .source = "bench/replaces.zig" } },
         .imports = tools.preflight.Bench.importsFrom(benchImports),
         .target = target,
         .optimize = optimize,
