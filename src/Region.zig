@@ -98,7 +98,7 @@ pub fn extend(r: *Region, comptime T: type, items: []T, n: usize) Error![]T {
     const more = std.math.mul(usize, n, @sizeOf(T)) catch return error.LimitExceeded;
     // Aligned as a push is, the new items start where `items` end when they end at the top.
     const at = try r.bump(more, @alignOf(T));
-    if (std.debug.runtime_safety) assert.invariant(items.len == 0 or at == r.offset(std.mem.sliceAsBytes(items)) + items.len * @sizeOf(T), "a region extends only the items at its top");
+    if (comptime builtin.optimize.runtimeSafety()) assert.invariant(items.len == 0 or at == r.offset(std.mem.sliceAsBytes(items)) + items.len * @sizeOf(T), "a region extends only the items at its top");
     // Where the items start: fresh at `at`, or where they already are.
     const first = if (items.len == 0) view.items(T, r.memory[at..at], 0) else items;
     return view.grown(T, first, items.len + n);
