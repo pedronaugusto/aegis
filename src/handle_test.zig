@@ -637,8 +637,9 @@ test "RunPool keeps thousands of free spans in its tree and gives them all back"
     var p = try runs();
     defer p.deinit();
     var all: [5000]Runs.Run = undefined;
+    // Runs longer than a bin holds, so every free joins the tree at once.
     for (&all, 0..) |*run, i| {
-        run.* = try p.alloc(@intCast(i % 7 + 1));
+        run.* = try p.alloc(@intCast(i % 7 + Runs.bin_max + 1));
         @memset(p.slice(run.*), @intCast(i));
     }
     // Every other run freed: as many spans, none adjacent, which splits the tree's nodes.
@@ -657,13 +658,71 @@ test "RunPool keeps thousands of free spans in its tree and gives them all back"
     try t.expectEqual(@as(u32, 0), (try p.alloc(3)).start.raw());
 }
 
-/// The run pool against a model: who owns each item below the end, and what each run holds.
+/// The run pool's model: who owns each item below the end (a run's id, `binned` while a bin holds
+/// it, zero while a joined span does), and each length's bin, newest last.
+const RunModel = struct {
+    owner: std.ArrayList(u32) = .empty,
+    bins: [Runs.bin_max + 1]std.ArrayList(u32) = @splat(.empty),
+
+    const binned = std.math.maxInt(u32);
+
+    fn deinit(m: *RunModel) void {
+        m.owner.deinit(t.allocator);
+        for (&m.bins) |*bin| bin.deinit(t.allocator);
+    }
+    fn reset(m: *RunModel) void {
+        m.owner.clearRetainingCapacity();
+        for (&m.bins) |*bin| bin.clearRetainingCapacity();
+    }
+    /// Free items at the end go back to it; binned ones stay until they join.
+    fn trim(m: *RunModel) void {
+        while (m.owner.items.len != 0 and m.owner.items[m.owner.items.len - 1] == 0) _ = m.owner.pop();
+    }
+    fn mark(m: *RunModel, start: u32, len: u32, value: u32) void {
+        for (m.owner.items[start..][0..len]) |*item| item.* = value;
+    }
+    fn binRun(m: *RunModel, start: u32, len: u32) !void {
+        m.mark(start, len, binned);
+        try m.bins[len].append(t.allocator, start);
+    }
+    /// Where `alloc(n)` puts its run, the model's bins and joins moved as the pool moves them.
+    fn alloc(m: *RunModel, n: u32) !u32 {
+        if (n <= Runs.bin_max) {
+            if (m.bins[n].pop()) |start| {
+                m.mark(start, n, 0);
+                return start;
+            }
+        }
+        if (fit(m.owner.items, n)) |start| return start;
+        var any = false;
+        for (&m.bins) |*b| {
+            any = any or b.items.len != 0;
+            b.clearRetainingCapacity();
+        }
+        if (any) {
+            for (m.owner.items) |*item| if (item.* == binned) {
+                item.* = 0;
+            };
+            m.trim();
+            if (fit(m.owner.items, n)) |start| return start;
+        }
+        return @intCast(m.owner.items.len);
+    }
+    fn free(m: *RunModel, start: u32, len: u32) !void {
+        if (len <= Runs.bin_max and start + len != m.owner.items.len) return m.binRun(start, len);
+        m.mark(start, len, 0);
+        m.trim();
+    }
+};
+
+/// The run pool against a model: who owns each item below the end, which runs the bins hold, and
+/// what each run holds.
 fn runTrace(_: void, case: *shake.Case) anyerror!void {
     var p = try runs();
     defer p.deinit();
     const gpa = t.allocator;
-    var owner: std.ArrayList(u32) = .empty; // run id + 1 per item, zero when free
-    defer owner.deinit(gpa);
+    var model: RunModel = .{};
+    defer model.deinit();
     const Live = struct { run: Runs.Run, id: u32 };
     var live: std.ArrayList(Live) = .empty;
     defer live.deinit(gpa);
@@ -671,12 +730,16 @@ fn runTrace(_: void, case: *shake.Case) anyerror!void {
     for (0..160) |_| {
         switch (shake.gen.intRange(case.source, u8, 0, 9)) {
             0...3 => {
-                const n = shake.gen.intRange(case.source, u32, 0, 24);
-                const expected = fit(owner.items, n);
+                // Lengths on both sides of `run_bin_max`.
+                const n = shake.gen.intRange(case.source, u32, 0, Runs.bin_max + 16);
+                if (n == 0) {
+                    try t.expectEqual(@as(u32, 0), (try p.alloc(0)).len);
+                    continue;
+                }
+                const expected = try model.alloc(n);
                 const run = try p.alloc(n);
-                if (n == 0) continue;
                 try t.expectEqual(expected, run.start.raw());
-                try claim(&owner, run, next_id);
+                try claim(&model.owner, run, next_id);
                 @memset(p.slice(run), next_id);
                 try live.append(gpa, .{ .run = run, .id = next_id });
                 next_id += 1;
@@ -684,46 +747,56 @@ fn runTrace(_: void, case: *shake.Case) anyerror!void {
             4...6 => if (live.items.len != 0) {
                 const gone = live.swapRemove(shake.gen.intRange(case.source, usize, 0, live.items.len - 1));
                 p.free(gone.run);
-                for (owner.items[gone.run.start.raw()..][0..gone.run.len]) |*item| item.* = 0;
+                try model.free(gone.run.start.raw(), gone.run.len);
             },
             7, 8 => if (live.items.len != 0) {
                 const at = shake.gen.intRange(case.source, usize, 0, live.items.len - 1);
                 const old = live.items[at].run;
-                const n = shake.gen.intRange(case.source, u32, 1, 32);
+                const n = shake.gen.intRange(case.source, u32, 1, Runs.bin_max + 16);
                 const start = old.start.raw();
                 const after = start + old.len;
-                const free_after = gap(owner.items, after);
-                const in_place = n <= old.len or after == owner.items.len or free_after >= n - old.len;
-                const expected = if (in_place) start else fit(owner.items, n);
+                const owner = model.owner.items;
+                var expected: u32 = start;
+                if (n < old.len) {
+                    // The tail joins at once.
+                    model.mark(start + n, old.len - n, 0);
+                    model.trim();
+                } else if (n > old.len and after != owner.len and gap(owner, after) < n - old.len) {
+                    expected = try model.alloc(n);
+                    // The new run is claimed below; the old one freed after it is allocated.
+                }
                 const run = try p.realloc(old, n);
                 try t.expectEqual(expected, run.start.raw());
-                for (owner.items[start..][0..old.len]) |*item| item.* = 0;
-                try claim(&owner, run, live.items[at].id);
+                if (expected != start) {
+                    try claim(&model.owner, run, live.items[at].id);
+                    try model.free(start, old.len);
+                } else {
+                    model.mark(start, @min(n, old.len), 0);
+                    try claim(&model.owner, run, live.items[at].id);
+                }
                 for (p.slice(run)[0..@min(n, old.len)]) |item| try t.expectEqual(live.items[at].id, item);
                 @memset(p.slice(run), live.items[at].id);
                 live.items[at].run = run;
             },
             9 => if (shake.gen.intRange(case.source, u8, 0, 7) == 0) {
                 p.recycleAll();
-                owner.clearRetainingCapacity();
+                model.reset();
                 live.clearRetainingCapacity();
             },
             else => unreachable,
         }
-        // The end is the last owned item's: free items at the end go back to it.
-        while (owner.items.len != 0 and owner.items[owner.items.len - 1] == 0) _ = owner.pop();
         var used: usize = 0;
         for (live.items) |entry| {
             used += entry.run.len;
             for (p.slice(entry.run)) |item| try t.expectEqual(entry.id, item);
         }
         try t.expectEqual(used, p.used());
-        try t.expectEqual(owner.items.len, p.aegis_items.len);
+        try t.expectEqual(model.owner.items.len, p.aegis_items.len);
     }
 }
 
-/// First fit in the model: the lowest free gap of `n` items, else the gap ending the items, else the end.
-fn fit(owner: []const u32, n: u32) u32 {
+/// First fit over the joined spans: the lowest gap of free, unbinned items holding `n`.
+fn fit(owner: []const u32, n: u32) ?u32 {
     var start: usize = 0;
     while (start < owner.len) {
         if (owner[start] != 0) {
@@ -734,9 +807,7 @@ fn fit(owner: []const u32, n: u32) u32 {
         if (len >= n) return @intCast(start);
         start += len;
     }
-    var tail = owner.len;
-    while (tail > 0 and owner[tail - 1] == 0) tail -= 1;
-    return @intCast(tail);
+    return null;
 }
 
 fn gap(owner: []const u32, start: usize) usize {
@@ -754,8 +825,49 @@ fn claim(owner: *std.ArrayList(u32), run: Runs.Run, id: u32) !void {
     }
 }
 
-test "RunPool generated traces of allocs, reallocs, frees and recycles agree with a model" {
+test "RunPool generated traces of allocs, reallocs, frees and recycles agree with a model of its bins and its tree" {
     try shake.check(t.allocator, {}, runTrace, .{ .cases = 512, .seed = 0x2b9 });
+}
+
+/// Growth only when nothing joined fits: whenever an allocation reaches past the end, every free
+/// gap below it, binned runs counted as free, is shorter than the run.
+fn growthTrace(_: void, case: *shake.Case) anyerror!void {
+    var p = try runs();
+    defer p.deinit();
+    const gpa = t.allocator;
+    var live: std.ArrayList(Runs.Run) = .empty;
+    defer live.deinit(gpa);
+    var stream = shake.gen.int(case.source, u64);
+    for (0..2048) |_| {
+        stream = churnNext(stream);
+        if (live.items.len != 0 and stream >> 62 != 0) {
+            p.free(live.swapRemove((stream >> 20) % live.items.len));
+            continue;
+        }
+        const n: u32 = @intCast(1 + (stream >> 40) % (2 * Runs.bin_max));
+        const end = p.aegis_items.len;
+        var taken: std.DynamicBitSetUnmanaged = try .initEmpty(gpa, end);
+        defer taken.deinit(gpa);
+        for (live.items) |run| taken.setRangeValue(.{ .start = run.start.raw(), .end = run.start.raw() + run.len }, true);
+        const run = try p.alloc(n);
+        try live.append(gpa, run);
+        if (run.start.raw() + n <= end) continue;
+        // It reached past the end: no joined free span held it.
+        var at: usize = 0;
+        while (at < end) {
+            if (taken.isSet(at)) {
+                at += 1;
+                continue;
+            }
+            var stop = at;
+            while (stop < end and !taken.isSet(stop)) stop += 1;
+            try t.expect(stop - at < n);
+            at = stop;
+        }
+    }
+}
+test "RunPool grows only when no joined free span holds the run" {
+    try shake.check(t.allocator, {}, growthTrace, .{ .cases = 64, .seed = 0x6e0 });
 }
 
 /// At a program's sizes: thousands of live runs of up to 64 items, one freed and one allocated in

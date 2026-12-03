@@ -8,6 +8,14 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 
 - `handle.SecondaryMap` keeps one association per primary slot, at the key's slot index, found by comparing the whole key: no hash index, so a resolve is a bounds check and a compare. `SecondaryMap.init(entries)` takes the region alone, where it was `init(gpa, entries)`: nothing allocates from an allocator any more, and `SecondaryMap.PutError` no longer holds `std.mem.Allocator.Error`. `SecondaryMap.put` returns `?SecondaryMap.Evicted` (`key`, `value`), where it returned `void`: a stale association, whose key the primary removed, no longer stays beside a newer key at the same slot. The newer key's `put` takes the slot and hands the older association back, and the caller cleans up its value in the same call. A slot held by another primary's key, or by a newer key, is `error.InvalidKey`. `get`, `getConst`, `remove`, `prune`, `clear` and their errors are as before. `lint_rules` names the map's private fields as they now are (its region and its entries).
 
+### Added
+
+- `handle.RunPool(T, Tag).bin_max`: the longest run a bin holds (64 items).
+
+### Changed
+
+- `handle.RunPool` takes an exact-length freed run first: a freed run of up to `bin_max` items waits in a bin of its length, unjoined, and an allocation of that length takes the newest one back with no search of the free spans. A longer run, or one ending the pool, still joins its free neighbours at once. When no bin and no joined span fits, every binned run joins its neighbours and first fit runs again before the pool grows, so it still grows only when no joined free span holds the run. Allocation is no longer first fit in index order for runs a bin can serve. A run freed twice that a bin holds stops in Debug and ReleaseSafe; outside them only a run that joins at once is checked against the free spans. About 2.5x faster under a program's churn (thousands of live runs of up to 64 items).
+
 ### Fixed
 
 - `handle.RunPool` no longer loses a free span under churn (`run pool tree lost a free span`, from `alloc` or `realloc`): a span that grew by a join could reach past the next node's key in the free spans' tree, which is a lower bound of that node's starts, and a run taken from its front then moved its start past the key, where lookups for it went to the next node. Moving a start there now moves the key up to the span's end, and where two nodes borrow or join, the entries that cross keep the greater of the parent's key and the node's own first key, either of which may lie below the other's spans. Seen at a program's sizes (thousands of live runs of up to 64 items); a property of churn at those sizes now runs beside the small traces.
