@@ -640,7 +640,7 @@ test "RunPool generated traces of allocs, reallocs, frees and recycles agree wit
 }
 
 /// At a program's sizes: thousands of live runs of up to 64 items, one freed and one allocated in
-/// turn, so the free spans' tree is levels deep and its nodes split, borrow and join. Each run
+/// turn for long enough that nodes join after keys moved up, so the free spans' tree is levels deep and its nodes split, borrow and join. Each run
 /// holds its id, so two runs given the same items read each other's; the items in runs are
 /// counted against what the pool says it holds.
 fn churnTrace(_: void, case: *shake.Case) anyerror!void {
@@ -653,18 +653,23 @@ fn churnTrace(_: void, case: *shake.Case) anyerror!void {
     var next_id: u32 = 1;
     var used: usize = 0;
     const count = shake.gen.intRange(case.source, usize, 512, 4096);
+    // Tens of thousands of steps are more than a case's bytes hold: one drawn seed drives them,
+    // as a program's churn would.
+    var stream = shake.gen.int(case.source, u64);
     for (0..count) |_| {
-        const run = try p.alloc(shake.gen.intRange(case.source, u32, 1, 64));
+        stream = churnNext(stream);
+        const run = try p.alloc(churnLength(stream));
         @memset(p.slice(run), next_id);
         try live.append(gpa, .{ .run = run, .id = next_id });
         used += run.len;
         next_id += 1;
     }
-    for (0..4096) |step| {
-        const at = shake.gen.intRange(case.source, usize, 0, live.items.len - 1);
+    for (0..1 << 16) |step| {
+        stream = churnNext(stream);
+        const at = (stream >> 20) % live.items.len;
         p.free(live.items[at].run);
         used -= live.items[at].run.len;
-        const run = try p.alloc(shake.gen.intRange(case.source, u32, 1, 64));
+        const run = try p.alloc(churnLength(stream));
         @memset(p.slice(run), next_id);
         live.items[at] = .{ .run = run, .id = next_id };
         used += run.len;
@@ -676,5 +681,15 @@ fn churnTrace(_: void, case: *shake.Case) anyerror!void {
 }
 
 test "RunPool churn at a program's sizes keeps every run its own and its free spans found" {
-    try shake.check(t.allocator, {}, churnTrace, .{ .cases = 24, .seed = 0x4096 });
+    try shake.check(t.allocator, {}, churnTrace, .{ .cases = 8, .seed = 0x4096 });
+}
+
+/// The churn's next draw: a full-period linear congruential step.
+fn churnNext(state: u64) u64 {
+    return state *% 6364136223846793005 +% 1442695040888963407;
+}
+
+/// A run's length from a draw: 1 to 64 items.
+fn churnLength(state: u64) u32 {
+    return @intCast(1 + (state >> 50) % 64); // safe: at most 64
 }

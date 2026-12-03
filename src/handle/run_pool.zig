@@ -373,6 +373,11 @@ const Spans = struct {
         const left_k = if (k > 0) k - 1 else k;
         const left = s.node(nd.children[left_k]);
         const right = s.node(nd.children[left_k + 1]);
+        // Where the two siblings' entries meet, the bound is the greater of this node's key for
+        // the right one and the right one's own first key: either may lie below the right one's
+        // starts (its first span taken, or this key moved up by `setIn`), and the lower may lie
+        // below starts the left one holds. Every entry that moves across keeps the greater.
+        right.keys[0] = @max(right.keys[0], nd.keys[left_k + 1]);
         if (left.count + right.count <= fanout) {
             right.moveTail(0, left);
             s.nodes.free(@fromBackingInt(nd.children[left_k + 1]));
