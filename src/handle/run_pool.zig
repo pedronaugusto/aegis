@@ -158,7 +158,7 @@ const Span = struct { start: u32, len: u32 };
 
 /// The free spans, ordered by start, in a B+ tree whose entries carry the longest span below
 /// them. A node's keys are lower bounds of its children's starts, so a span may move its start up
-/// in place.
+/// in place: where it reaches the next child's key, that key moves up to the span's end.
 const Spans = struct {
     nodes: Nodes,
     root: u32 = none,
@@ -412,6 +412,11 @@ const Spans = struct {
         const k = nd.route(start);
         const old = s.setIn(nd.children[k], start, to, len);
         nd.sizes[k] = s.node(nd.children[k]).longest();
+        // The next child's key is a lower bound of its starts, below them where its first span
+        // was taken or moved up, and a span of this child that grew by a join can reach past it:
+        // its start moved there would be routed to the next child. The span's end is at most the
+        // next span's start (free spans never touch), so it bounds the next child as well.
+        if (k + 1 < nd.count and nd.keys[k + 1] <= to) nd.keys[k + 1] = to + len;
         return old;
     }
 };
