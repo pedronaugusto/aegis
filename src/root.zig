@@ -154,7 +154,7 @@ pub const lint_rules = .{
         .{ .type = handle.SlotPool, .internal = .{ .aegis_region, .aegis_slots, .aegis_instance, .aegis_free_head, .aegis_used, .aegis_retired } },
         .{ .type = handle.RunPool, .internal = .{ .aegis_region, .aegis_items, .aegis_free_spans, .aegis_runs } },
         .{ .type = handle.DenseSlotMap, .internal = .{ .aegis_primary, .aegis_value_region, .aegis_key_region, .aegis_values, .aegis_keys, .aegis_used } },
-        .{ .type = handle.SecondaryMap, .internal = .{ .aegis_index, .aegis_region, .aegis_entries, .aegis_free_head } },
+        .{ .type = handle.SecondaryMap, .internal = .{ .aegis_region, .aegis_entries } },
         .{ .type = handle.Domain },
         .{ .type = handle.Index },
         .{ .type = .{ .generic = state.Machine, .member = .At }, .internal = .{ .aegis_live, .aegis_payload } },

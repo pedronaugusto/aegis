@@ -155,26 +155,136 @@ test "A8 all allocation failures and owning cleanup on NoResize" {
     try t.checkAllAllocationFailures(nr.allocator(), allocatedDense, .{});
 }
 
-test "A8 secondary exact-key witness rejects stale associations and prune cleans" {
+test "A8 secondary exact-key witness rejects stale associations, a newer key's put evicts the older one, and prune cleans" {
     var map = try Keys.init(try reserved(1 << 20), instance());
     defer map.deinit(ignore);
-    var secondary = h.SecondaryMap(Keys, u32).init(t.allocator, try reserved(1 << 20));
+    var secondary = h.SecondaryMap(Keys, u32).init(try reserved(1 << 20));
     defer secondary.deinit(ignore);
     var value: u32 = 9;
     const old = try map.insert(&value);
     value = 44;
-    try secondary.put(&map, old, &value);
+    try t.expectEqual(null, try secondary.put(&map, old, &value));
     const borrow = try secondary.get(&map, old);
     try t.expectEqual(@as(u32, 44), borrow.*);
+    value = 1;
+    try t.expectError(error.AlreadyPresent, secondary.put(&map, old, &value));
     try map.remove(old, &value);
     const new = try map.insert(&value);
+    try t.expectEqual(old.index, new.index);
     try t.expectError(error.InvalidKey, secondary.get(&map, old));
     try t.expectError(error.Missing, secondary.get(&map, new));
+    // The older key is no longer the primary's: refused, the slot's association kept.
+    value = 7;
+    try t.expectError(error.InvalidKey, secondary.put(&map, old, &value));
+    // The newer key takes the slot and hands back the older association for its cleanup.
     value = 45;
-    try secondary.put(&map, new, &value);
+    const evicted = (try secondary.put(&map, new, &value)).?;
+    try t.expectEqual(old, evicted.key);
+    try t.expectEqual(@as(u32, 44), evicted.value);
     secondary.prune(&map, ignore);
     try t.expectEqual(@as(u32, 45), (try secondary.get(&map, new)).*);
     try t.expectError(error.Missing, secondary.remove(old, &value));
+}
+
+test "A8 secondary refuses a key at a slot another primary's key holds" {
+    var first = try Keys.init(try reserved(1 << 20), instance());
+    defer first.deinit(ignore);
+    var second = try Keys.init(try reserved(1 << 20), .{ .namespace = 1, .serial = 2 });
+    defer second.deinit(ignore);
+    var secondary = h.SecondaryMap(Keys, u32).init(try reserved(1 << 20));
+    defer secondary.deinit(ignore);
+    var value: u32 = 3;
+    const a = try first.insert(&value);
+    const b = try second.insert(&value);
+    try t.expectEqual(a.index, b.index);
+    value = 10;
+    try t.expectEqual(null, try secondary.put(&first, a, &value));
+    value = 20;
+    try t.expectError(error.InvalidKey, secondary.put(&second, b, &value));
+    try t.expectEqual(@as(u32, 10), (try secondary.get(&first, a)).*);
+}
+
+/// A model of the secondary map: per primary slot, the key last associated and its value, kept
+/// against the primary's own churn, which leaves associations stale until a newer key evicts them,
+/// a remove takes them, or a prune cleans them.
+fn secondaryTrace(_: void, c: *shake.Case) !void {
+    var slots: Slots(Keys, 8) = .{};
+    var primary = try Keys.init(slots.region(), instance());
+    defer primary.deinit(ignore);
+    var secondary = h.SecondaryMap(Keys, u32).init(try reserved(1 << 20));
+    defer secondary.deinit(ignore);
+    const Held = struct { key: Keys.Key, value: u32 };
+    // The primary's live keys, by their own slot, and the model's association per slot.
+    var live: [8]?Keys.Key = @splat(null);
+    var model: [8]?Held = @splat(null);
+    // Keys the primary removed, to try against the map.
+    var stale: [8]?Keys.Key = @splat(null);
+    for (0..160) |_| {
+        const i = shake.gen.intRange(c.source, usize, 0, 7);
+        switch (shake.gen.intRange(c.source, u8, 0, 5)) {
+            // The primary inserts or removes; the map is not told.
+            0 => if (live[i]) |key| {
+                var gone: u32 = undefined;
+                try primary.remove(key, &gone);
+                stale[key.index] = key;
+                live[i] = null;
+            } else {
+                var seed: u32 = 0;
+                const key = try primary.insert(&seed);
+                live[i] = key;
+            },
+            // A put with a live key: an association of its own key refused, an older one evicted.
+            1, 2 => if (live[i]) |key| {
+                var value = shake.gen.int(c.source, u32);
+                const expected = value;
+                const slot = key.index;
+                if (model[slot]) |held| if (std.meta.eql(held.key, key)) {
+                    try t.expectError(error.AlreadyPresent, secondary.put(&primary, key, &value));
+                    continue;
+                };
+                const evicted = try secondary.put(&primary, key, &value);
+                if (model[slot]) |held| {
+                    try t.expectEqual(held.key, evicted.?.key);
+                    try t.expectEqual(held.value, evicted.?.value);
+                } else try t.expectEqual(null, evicted);
+                model[slot] = .{ .key = key, .value = expected };
+            },
+            // A put or a get with a stale key: refused by the witness, nothing changed.
+            3 => if (stale[i]) |key| if (!primary.contains(key)) {
+                var value: u32 = 0;
+                try t.expectError(error.InvalidKey, secondary.put(&primary, key, &value));
+                try t.expectError(error.InvalidKey, secondary.get(&primary, key));
+            },
+            // A remove, needing no witness: the association of exactly that key, else Missing.
+            4 => {
+                const key = live[i] orelse stale[i] orelse continue;
+                var out: u32 = undefined;
+                if (model[key.index]) |held| if (std.meta.eql(held.key, key)) {
+                    try secondary.remove(key, &out);
+                    try t.expectEqual(held.value, out);
+                    model[key.index] = null;
+                    continue;
+                };
+                try t.expectError(error.Missing, secondary.remove(key, &out));
+            },
+            // A prune: every association whose key the primary no longer holds leaves.
+            else => {
+                secondary.prune(&primary, ignore);
+                for (&model) |*held| if (held.*) |h_| if (!primary.contains(h_.key)) {
+                    held.* = null;
+                };
+            },
+        }
+        for (model) |held| if (held) |h_| if (primary.contains(h_.key)) {
+            try t.expectEqual(h_.value, (try secondary.get(&primary, h_.key)).*);
+        };
+        for (live) |key| if (key) |k| if (model[k.index] == null or !std.meta.eql(model[k.index].?.key, k)) {
+            try t.expectError(error.Missing, secondary.get(&primary, k));
+        };
+    }
+}
+test "A8 secondary churn against a model: a newer key's put evicts and returns the older association, an older key is refused" {
+    try shake.check(t.allocator, {}, secondaryTrace, .{ .cases = 256, .seed = 0x5ec0 });
 }
 
 fn trace(_: void, c: *shake.Case) !void {
@@ -227,24 +337,33 @@ fn secondaryAllocations(gpa: std.mem.Allocator) !void {
     var slots: Slots(Keys, 4) = .{};
     var primary = try Keys.init(slots.region(), instance());
     defer primary.deinit(ignore);
-    var secondary = h.SecondaryMap(Keys, Resource).init(gpa, try reserved(1 << 20));
+    var secondary = h.SecondaryMap(Keys, Resource).init(try reserved(1 << 20));
     defer secondary.deinit(Resource.cleanup);
     for (0..4) |_| {
         var seed: u32 = 1;
         const key = try primary.insert(&seed);
-        try putResource(gpa, &secondary, &primary, key);
+        if (try putResource(gpa, &secondary, &primary, key)) |evicted| {
+            var value = evicted.value;
+            value.cleanup();
+        }
     }
     var removed: u32 = undefined;
     const first: Keys.Key = .{ .instance = instance(), .index = 0, .generation = 1 };
     try primary.remove(first, &removed);
+    // A newer key at the first slot evicts its stale association, owned by the caller from here.
+    var seed: u32 = 2;
+    const again = try primary.insert(&seed);
+    var evicted = (try putResource(gpa, &secondary, &primary, again)).?;
+    evicted.value.cleanup();
+    try primary.remove(again, &removed);
     secondary.prune(&primary, Resource.cleanup);
 }
-fn putResource(gpa: std.mem.Allocator, secondary: *h.SecondaryMap(Keys, Resource), primary: *const Keys, key: Keys.Key) !void {
+fn putResource(gpa: std.mem.Allocator, secondary: *h.SecondaryMap(Keys, Resource), primary: *const Keys, key: Keys.Key) !?h.SecondaryMap(Keys, Resource).Evicted {
     var value: Resource = .{ .gpa = gpa, .allocation = try gpa.alloc(u8, 3) };
     errdefer value.cleanup();
-    try secondary.put(primary, key, &value);
+    return try secondary.put(primary, key, &value);
 }
-test "A8 secondary owning growth every allocation failure and stale prune cleanup" {
+test "A8 secondary owning values: every allocation failure, an evicted association and stale prune cleanup" {
     var nr = shake.alloc.NoResize.init(t.allocator);
     try t.checkAllAllocationFailures(nr.allocator(), secondaryAllocations, .{});
 }
