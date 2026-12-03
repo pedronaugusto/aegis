@@ -638,3 +638,43 @@ fn claim(owner: *std.ArrayList(u32), run: Runs.Run, id: u32) !void {
 test "RunPool generated traces of allocs, reallocs, frees and recycles agree with a model" {
     try shake.check(t.allocator, {}, runTrace, .{ .cases = 512, .seed = 0x2b9 });
 }
+
+/// At a program's sizes: thousands of live runs of up to 64 items, one freed and one allocated in
+/// turn, so the free spans' tree is levels deep and its nodes split, borrow and join. Each run
+/// holds its id, so two runs given the same items read each other's; the items in runs are
+/// counted against what the pool says it holds.
+fn churnTrace(_: void, case: *shake.Case) anyerror!void {
+    var p = try runs();
+    defer p.deinit();
+    const gpa = t.allocator;
+    const Live = struct { run: Runs.Run, id: u32 };
+    var live: std.ArrayList(Live) = .empty;
+    defer live.deinit(gpa);
+    var next_id: u32 = 1;
+    var used: usize = 0;
+    const count = shake.gen.intRange(case.source, usize, 512, 4096);
+    for (0..count) |_| {
+        const run = try p.alloc(shake.gen.intRange(case.source, u32, 1, 64));
+        @memset(p.slice(run), next_id);
+        try live.append(gpa, .{ .run = run, .id = next_id });
+        used += run.len;
+        next_id += 1;
+    }
+    for (0..4096) |step| {
+        const at = shake.gen.intRange(case.source, usize, 0, live.items.len - 1);
+        p.free(live.items[at].run);
+        used -= live.items[at].run.len;
+        const run = try p.alloc(shake.gen.intRange(case.source, u32, 1, 64));
+        @memset(p.slice(run), next_id);
+        live.items[at] = .{ .run = run, .id = next_id };
+        used += run.len;
+        next_id += 1;
+        if (step % 512 != 511) continue;
+        for (live.items) |entry| for (p.slice(entry.run)) |item| try t.expectEqual(entry.id, item);
+        try t.expectEqual(used, p.used());
+    }
+}
+
+test "RunPool churn at a program's sizes keeps every run its own and its free spans found" {
+    try shake.check(t.allocator, {}, churnTrace, .{ .cases = 24, .seed = 0x4096 });
+}
