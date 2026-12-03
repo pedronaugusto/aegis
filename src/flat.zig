@@ -18,7 +18,7 @@ const bounded = @import("bounded.zig");
 const input = @import("input.zig");
 const assert = @import("assert.zig");
 
-const little = builtin.cpu.arch.endian() == .little;
+const little = builtin.target.cpu.arch.endian() == .little;
 
 /// What an image may hold before `verify` refuses it: finite, never zero as unlimited.
 pub const Limits = struct {

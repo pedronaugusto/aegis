@@ -195,14 +195,14 @@ pub const ReadFileError = std.Io.File.OpenError || std.Io.File.StatError || std.
 /// (ELOOP); on FreeBSD, whose open says EMLINK for a link under O_NOFOLLOW, std 0.17 returns
 /// `Unexpected`.
 pub fn readFile(io: std.Io, dir: std.Io.Dir, sub_path: []const u8, gpa: std.mem.Allocator, limit: units.Bytes(u64)) ReadFileError![]u8 {
-    var file = try dir.openFile(io, sub_path, .{ .allow_directory = builtin.os.tag != .windows });
+    var file = try dir.openFile(io, sub_path, .{ .allow_directory = builtin.target.os.tag != .windows });
     defer file.close(io);
     return readWhole(io, file, gpa, limit, null);
 }
 
 /// `readFile`, its bytes followed by `sentinel` (source text a parser reads to its end: `0`).
 pub fn readFileSentinel(io: std.Io, dir: std.Io.Dir, sub_path: []const u8, gpa: std.mem.Allocator, limit: units.Bytes(u64), comptime sentinel: u8) ReadFileError![:sentinel]u8 {
-    var file = try dir.openFile(io, sub_path, .{ .allow_directory = builtin.os.tag != .windows });
+    var file = try dir.openFile(io, sub_path, .{ .allow_directory = builtin.target.os.tag != .windows });
     defer file.close(io);
     return readWhole(io, file, gpa, limit, sentinel);
 }

@@ -44,7 +44,7 @@ fn growReserved(r: *Direct, needed: usize) error{ OutOfMemory, LimitExceeded }!v
 }
 
 fn protect(start: [*]u8, len: usize) error{OutOfMemory}!void {
-    if (builtin.os.tag == .windows) {
+    if (builtin.target.os.tag == .windows) {
         const windows = std.os.windows;
         var base: ?*anyopaque = start;
         var size: windows.SIZE_T = len;

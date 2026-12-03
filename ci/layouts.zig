@@ -157,7 +157,7 @@ pub const end_marker = "\nend of aegis layout report\n";
 
 const report = blk: {
     @setEvalBranchQuota(1_000_000);
-    var text: []const u8 = begin_marker ++ std.fmt.comptimePrint("# Layouts: {s}-{s}-{s}, {t}\n\n", .{ @tagName(builtin.cpu.arch), @tagName(builtin.os.tag), @tagName(builtin.abi), builtin.optimize });
+    var text: []const u8 = begin_marker ++ std.fmt.comptimePrint("# Layouts: {s}-{s}-{s}, {t}\n\n", .{ @tagName(builtin.target.cpu.arch), @tagName(builtin.target.os.tag), @tagName(builtin.target.abi), builtin.optimize });
     text = text ++ "Bytes and alignment of each type and of the hand-written storage with its job. `equal` names the builds in which they must match; this build holds every row it names.\n\n| Module | Type | aegis | Hand-written | Equal in |\n|---|---|---|---|---|\n";
     for (rows) |row| text = text ++ std.fmt.comptimePrint("| {s} | `{s}` | {d}/{d} | {d}/{d} | {s} |\n", .{ row.module, row.label, @sizeOf(row.aegis), @alignOf(row.aegis), @sizeOf(row.direct), @alignOf(row.direct), switch (row.equal) {
         .every => "every build",

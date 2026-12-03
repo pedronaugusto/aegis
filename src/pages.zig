@@ -21,7 +21,7 @@ pub const Pages = []align(std.heap.page_size_min) u8;
 /// to nobody until committed.
 pub fn reserve(length: usize) error{OutOfMemory}!Pages {
     assert.invariant(length != 0 and length % std.heap.pageSize() == 0, "virtual memory is whole pages");
-    if (builtin.os.tag == .windows) {
+    if (builtin.target.os.tag == .windows) {
         var base: ?*anyopaque = null;
         var size: windows.SIZE_T = length;
         const status = windows.ntdll.NtAllocateVirtualMemory(windows.GetCurrentProcess(), @ptrCast(&base), 0, &size, .{ .RESERVE = true }, .{ .NOACCESS = true }); // safe: NtAllocateVirtualMemory writes the base through a PVOID pointer
@@ -35,7 +35,7 @@ pub fn reserve(length: usize) error{OutOfMemory}!Pages {
 /// Gives a reservation back: `committed` is its committed start, `reservation_len` its length.
 pub fn release(committed: []u8, reservation_len: usize) void {
     const memory = paged(committed.ptr, reservation_len);
-    if (builtin.os.tag == .windows) {
+    if (builtin.target.os.tag == .windows) {
         var base: ?*anyopaque = memory.ptr;
         var size: windows.SIZE_T = 0;
         const status = windows.ntdll.NtFreeVirtualMemory(windows.GetCurrentProcess(), @ptrCast(&base), &size, .{ .RELEASE = true }); // safe: NtFreeVirtualMemory reads the base through a PVOID pointer
@@ -51,7 +51,7 @@ pub fn release(committed: []u8, reservation_len: usize) void {
 pub fn commit(committed: []u8, reservation_len: usize, len: usize) error{OutOfMemory}!void {
     if (checked) assert.invariant(committed.len <= len and len <= reservation_len, "a commit grows inside its reservation");
     const fresh = paged(committed.ptr + committed.len, len - committed.len);
-    if (builtin.os.tag == .windows) {
+    if (builtin.target.os.tag == .windows) {
         var base: ?*anyopaque = fresh.ptr;
         var size: windows.SIZE_T = fresh.len;
         const status = windows.ntdll.NtAllocateVirtualMemory(windows.GetCurrentProcess(), @ptrCast(&base), 0, &size, .{ .COMMIT = true }, .{ .READWRITE = true }); // safe: NtAllocateVirtualMemory reads the base through a PVOID pointer
@@ -74,7 +74,7 @@ pub inline fn grown(committed: []u8, len: usize) []u8 {
 /// False when the system refused, with the pages as they were.
 pub fn decommit(committed: []u8, keep: usize) bool {
     const memory = paged(committed.ptr + keep, committed.len - keep);
-    if (builtin.os.tag == .windows) {
+    if (builtin.target.os.tag == .windows) {
         var base: ?*anyopaque = memory.ptr;
         var size: windows.SIZE_T = memory.len;
         return windows.ntdll.NtFreeVirtualMemory(windows.GetCurrentProcess(), @ptrCast(&base), &size, .{ .DECOMMIT = true }) == .SUCCESS; // safe: NtFreeVirtualMemory reads the base through a PVOID pointer
