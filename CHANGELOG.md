@@ -6,7 +6,7 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 
 ### Fixed
 
-- `handle.RunPool` no longer loses a free span under churn (`run pool tree lost a free span`, from `alloc` or `realloc`): a span that grew by a join could reach past the next node's key in the free spans' tree, which is a lower bound of that node's starts, and a run taken from its front then moved its start past the key, where lookups for it went to the next node. Moving a start there now moves the key up to the span's end. Seen at a program's sizes (thousands of live runs of up to 64 items); a property of churn at those sizes now runs beside the small traces.
+- `handle.RunPool` no longer loses a free span under churn (`run pool tree lost a free span`, from `alloc` or `realloc`): a span that grew by a join could reach past the next node's key in the free spans' tree, which is a lower bound of that node's starts, and a run taken from its front then moved its start past the key, where lookups for it went to the next node. Moving a start there now moves the key up to the span's end, and where two nodes borrow or join, the entries that cross keep the greater of the parent's key and the node's own first key, either of which may lie below the other's spans. Seen at a program's sizes (thousands of live runs of up to 64 items); a property of churn at those sizes now runs beside the small traces.
 
 ## [0.5.0] - 2026-11-25
 
