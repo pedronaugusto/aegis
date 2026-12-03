@@ -45,7 +45,7 @@ fn push(p: *Direct) error{ OutOfMemory, LimitExceeded }!u32 {
     const at = try region.bump(&p.region, @sizeOf(DirectSlot), @alignOf(DirectSlot));
     // The same required check as a region's extend: in the builds that check safety, the slots end
     // at the region's top.
-    if (std.debug.runtime_safety) a.assert.invariant(slots.len == 0 or at == @intFromPtr(std.mem.sliceAsBytes(slots).ptr) - @intFromPtr(p.region.memory.ptr) + slots.len * @sizeOf(DirectSlot), "a region extends only the items at its top");
+    if (comptime builtin.optimize.runtimeSafety()) a.assert.invariant(slots.len == 0 or at == @intFromPtr(std.mem.sliceAsBytes(slots).ptr) - @intFromPtr(p.region.memory.ptr) + slots.len * @sizeOf(DirectSlot), "a region extends only the items at its top");
     const first: [*]DirectSlot = if (slots.len == 0) @ptrCast(@alignCast(p.region.memory[at..at].ptr)) else slots.ptr; // safe: bump returned a committed slot's bytes, aligned, after the slots
     p.slots = first[0 .. slots.len + 1];
     return @intCast(i); // safe: fewer than `none` slots, a u32

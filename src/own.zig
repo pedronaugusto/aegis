@@ -8,7 +8,7 @@ const diagnostics = builtin.optimize == .debug;
 /// The ownership check that follows Zig's runtime safety (Debug and ReleaseSafe): a live flag, which
 /// stops a second release and any use after one. A double release of a handle owner closes a
 /// descriptor the system may already have given to another file.
-const checked = std.debug.runtime_safety;
+const checked = builtin.optimize.runtimeSafety();
 /// Never copy a bound owner. Borrows end on mutation, transfer or cleanup. Debug and ReleaseSafe stop a
 /// second release and any use after one; Debug also stops a copy made after the owner was bound.
 /// This cannot detect pre-binding copies, reflection or omitted deinit.
