@@ -131,12 +131,22 @@ test "A5 generated properties shrink through shakedown" {
 
 test "A5 Choice compiles on every build and is audited only on a listed one" {
     const builtin = @import("builtin");
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
     // The self-hosted backends and other compilers are never in the list.
     if (builtin.zig_backend != .stage2_llvm) try std.testing.expect(!s.Choice.audited);
     // Every listed profile names a target triple and a CPU `-mcpu` takes.
     for (s.audited_profiles.all) |profile| {
         const query = try std.Target.Query.parse(.{ .arch_os_abi = profile.target, .cpu_features = profile.cpu });
         try std.testing.expect(query.cpu_arch != null and query.os_tag != null);
+        // On the audited Zig, the features a row says are dropped are the ones it resolves without.
+        if (!std.mem.eql(u8, builtin.zig_version_string, s.audited_profiles.zig)) continue;
+        const resolved = try std.zig.system.resolveTargetQuery(std.testing.io, query);
+        const listed = if (query.cpu_model == .explicit) query.cpu_model.explicit.toCpu(query.cpu_arch.?) else std.Target.Cpu.baseline(query.cpu_arch.?, resolved.os);
+        const row = try std.Target.Query.parse(.{ .arch_os_abi = profile.target, .cpu_features = try std.mem.concat(arena.allocator(), u8, &.{ profile.cpu, profile.dropped }) });
+        var expected = listed.features;
+        expected.removeFeatureSet(row.cpu_features_sub);
+        try std.testing.expect(expected.eql(resolved.cpu.features));
     }
     // The kernels run here either way.
     const a = [_]u8{ 1, 2, 3 };

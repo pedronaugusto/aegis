@@ -12,7 +12,7 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 ### Added
 
 - `handle.RunPool(T, Tag).bin_max`: the longest run a bin holds (64 items).
-- `secret.audited_profiles.zig`: the Zig version whose lowering of the choice kernels was inspected, 0.17.1. `secret.Choice.audited` is true on that version alone.
+- `secret.audited_profiles.zig`: the Zig version whose lowering of the choice kernels was inspected, 0.17.1. `secret.Choice.audited` is true on that version alone. A listed profile's `dropped` names the CPU features that version resolves the model without: 0.17.1 takes `fuse_aes` off every Apple model, so the `aarch64-macos` builds are audited as they are compiled.
 
 ### Changed
 

@@ -126,18 +126,19 @@ fn auditedBuild() bool {
     if (builtin.zig_backend != .stage2_llvm) return false;
     if (std.options.side_channels_mitigations == .none) return false;
     @setEvalBranchQuota(100_000);
-    for (profiles.all) |profile| {
-        const query = std.Target.Query.parse(.{ .arch_os_abi = profile.target, .cpu_features = profile.cpu }) catch assert.never("every listed profile parses; the A5 test parses each one");
+    inline for (profiles.all) |profile| {
+        const query = std.Target.Query.parse(.{ .arch_os_abi = profile.target, .cpu_features = profile.cpu ++ profile.dropped }) catch assert.never("every listed profile parses; the A5 test parses each one");
         const arch = query.cpu_arch.?;
         const os = query.os_tag.?;
         if (builtin.target.cpu.arch != arch or builtin.target.os.tag != os) continue;
         if (query.abi) |abi| if (builtin.target.abi != abi) continue;
-        const cpu = switch (query.cpu_model) {
+        var cpu = switch (query.cpu_model) {
             .baseline => std.Target.Cpu.baseline(arch, builtin.target.os),
             .explicit => |model| model.toCpu(arch),
             // unreachable: a listed CPU is "baseline" or a model name.
             else => unreachable,
         };
+        cpu.features.removeFeatureSet(query.cpu_features_sub);
         if (std.mem.eql(u8, builtin.target.cpu.model.name, cpu.model.name) and builtin.target.cpu.features.eql(cpu.features)) return true;
     }
     return false;
