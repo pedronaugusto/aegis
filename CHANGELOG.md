@@ -14,6 +14,7 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 
 ### Changed
 
+- Development on preflight fab26f2, and the workflow generated for its ci, release and nightly tiers.
 - `handle.RunPool` takes an exact-length freed run first: a freed run of up to `bin_max` items waits in a bin of its length, unjoined, and an allocation of that length takes the newest one back with no search of the free spans. A longer run, or one ending the pool, still joins its free neighbours at once. When no bin and no joined span fits, every binned run joins its neighbours and first fit runs again before the pool grows, so it still grows only when no joined free span holds the run. Allocation is no longer first fit in index order for runs a bin can serve. A run freed twice that a bin holds stops in Debug and ReleaseSafe; outside them only a run that joins at once is checked against the free spans. About 2.5x faster under a program's churn (thousands of live runs of up to 64 items).
 
 ### Fixed
