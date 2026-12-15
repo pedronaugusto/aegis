@@ -846,7 +846,7 @@ fn growthTrace(_: void, case: *shake.Case) anyerror!void {
         }
         const n: u32 = @intCast(1 + (stream >> 40) % (2 * Runs.bin_max));
         const end = p.aegis_items.len;
-        var taken: std.DynamicBitSetUnmanaged = try .initEmpty(gpa, end);
+        var taken: std.bit_set.Dynamic = try .initEmpty(gpa, end);
         defer taken.deinit(gpa);
         for (live.items) |run| taken.setRangeValue(.{ .start = run.start.raw(), .end = run.start.raw() + run.len }, true);
         const run = try p.alloc(n);
