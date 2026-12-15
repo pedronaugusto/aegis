@@ -169,7 +169,7 @@ secret-dependent work before entering the kernel.
 The kernels compile for every target, backend and CPU: the same source, volatile loads, mask
 arithmetic and an empty inline-assembly register barrier, which every LLVM target and the
 self-hosted backends accept. What differs is evidence. `zig build check-choices` inspects the
-lowering of Zig **0.17.0 LLVM** for the profiles in `src/secret/profiles.zig`
+lowering of Zig **0.17.1 LLVM** for the profiles in `src/secret/profiles.zig`
 (`aegis.secret.audited_profiles`), each in Debug, ReleaseSafe, ReleaseFast and ReleaseSmall
 and at the `basic`, `medium` and `full` side-channel mitigation levels:
 

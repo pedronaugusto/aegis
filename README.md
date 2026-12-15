@@ -6,7 +6,7 @@ Every module has a release contract the gate holds and an example the build runs
 
 ## Install
 
-Requires Zig 0.17.0:
+Requires Zig 0.17.1:
 
 ```sh
 zig fetch --save=aegis git+https://github.com/pedronaugusto/aegis#main
