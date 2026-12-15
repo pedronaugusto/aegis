@@ -6,8 +6,8 @@
 //! over the joined spans, the binned runs joined first when no span fits, else growth at the end,
 //! so the pool grows only when no joined free span holds the run. The joined spans live in a B+
 //! tree of 512-byte nodes augmented with each subtree's longest span, so a fit is found in a walk
-//! from the root.
-const builtin = @import("builtin");
+//! from the root. A bit an item, on a region of its own, says which items are free, so a run freed
+//! twice, or one overlapping a free run, stops in every build without a search.
 const std = @import("std");
 const Region = @import("../Region.zig");
 const Index = @import("index.zig").Index;
@@ -16,8 +16,6 @@ const assert = @import("../assert.zig");
 
 /// The longest run a bin holds; longer runs join the tree when freed (`RunPool(T, Tag).bin_max`).
 const longest_binned = 64;
-/// The double-free check over the bins follows Zig's runtime safety: on in Debug and ReleaseSafe.
-const checked = builtin.optimize == .debug or builtin.optimize == .safe;
 
 pub fn RunPool(comptime T: type, comptime Tag: type) type {
     return struct {
@@ -40,17 +38,23 @@ pub fn RunPool(comptime T: type, comptime Tag: type) type {
         /// Private: the runs holding items. Free spans are separated by them, so there are never
         /// more spans than runs, which bounds the tree a free may need.
         aegis_runs: u32 = 0,
+        /// Private: which items are free, binned or joined.
+        aegis_freed: Freed,
 
-        /// The pool owns both regions from here on: `items` for the runs, `nodes` for the free
-        /// spans' tree.
-        pub fn init(items: Region, nodes: Region) Self {
+        /// The pool owns the three regions from here on: `items` for the runs, `nodes` for the free
+        /// spans' tree, and `freed` for one bit an item, in words of eight bytes: an eighth of the
+        /// items' bytes for a pool of bytes, a 64th for items of eight. Size `freed` by the most
+        /// items the pool may hold; past any region's limit an allocation is `LimitExceeded`.
+        pub fn init(items: Region, nodes: Region, freed: Region) Self {
             return .{
                 .aegis_region = items,
                 .aegis_free_spans = .{ .nodes = .init(nodes) },
+                .aegis_freed = .{ .region = freed },
             };
         }
-        /// Returns both regions; values in the runs are the caller's to have cleaned.
+        /// Returns the regions; values in the runs are the caller's to have cleaned.
         pub fn deinit(p: *Self) void {
+            p.aegis_freed.region.deinit();
             p.aegis_free_spans.nodes.deinit();
             p.aegis_region.deinit();
             p.* = undefined;
@@ -65,7 +69,11 @@ pub fn RunPool(comptime T: type, comptime Tag: type) type {
             // Every node the tree and the bins can need once this run exists, so no free ever fails.
             try spans.reserve(p.aegis_runs + 1 + spans.binned_runs);
             defer p.aegis_runs += 1;
-            if (n <= bin_max and spans.bins[n] != Spans.none) return runAt(spans.binPop(n), n);
+            if (n <= bin_max and spans.bins[n] != Spans.none) {
+                const start = spans.binPop(n);
+                p.aegis_freed.take(start, n);
+                return runAt(start, n);
+            }
             if (spans.firstFit(n)) |span| return p.take(span, n);
             if (spans.binned_runs != 0) {
                 p.joinBins();
@@ -82,6 +90,7 @@ pub fn RunPool(comptime T: type, comptime Tag: type) type {
         fn take(p: *Self, span: Span, n: u32) Run {
             const spans = &p.aegis_free_spans;
             if (span.len == n) spans.remove(span.start) else spans.set(span.start, span.start + n, span.len - n);
+            p.aegis_freed.take(span.start, n);
             return runAt(span.start, n);
         }
         /// Every binned run back into the tree, joined with its free neighbours there.
@@ -93,7 +102,7 @@ pub fn RunPool(comptime T: type, comptime Tag: type) type {
             }
         }
         fn grow(p: *Self, n: u32) Error!void {
-            _ = std.math.add(u32, p.end(), n) catch return error.LimitExceeded;
+            try p.aegis_freed.cover(std.math.add(u32, p.end(), n) catch return error.LimitExceeded);
             p.aegis_items = try p.aegis_region.extend(T, p.aegis_items, n);
         }
         /// One past the last item pushed: at most a u32's range, as `grow` holds it.
@@ -112,6 +121,7 @@ pub fn RunPool(comptime T: type, comptime Tag: type) type {
             }
             const start = run.start.raw();
             if (n <= run.len) {
+                p.aegis_freed.give(start + n, run.len - n);
                 p.release(start + n, run.len - n);
                 return .{ .start = run.start, .len = n };
             }
@@ -123,6 +133,7 @@ pub fn RunPool(comptime T: type, comptime Tag: type) type {
             }
             if (p.aegis_free_spans.atOrAfter(after)) |next| if (next.start == after and next.len >= more) {
                 if (next.len == more) p.aegis_free_spans.remove(next.start) else p.aegis_free_spans.set(next.start, next.start + more, next.len - more);
+                p.aegis_freed.take(next.start, more);
                 return .{ .start = run.start, .len = n };
             };
             const moved = try p.alloc(n);
@@ -132,18 +143,16 @@ pub fn RunPool(comptime T: type, comptime Tag: type) type {
         }
         /// Returns the run's items to the pool: a run of up to `bin_max` items to the bin of its
         /// length, unjoined until an allocation needs the joined spans, a longer one, or one ending
-        /// the pool, joined with its free neighbours at once. A run outside the pool stops in every
-        /// build. A run freed twice, or overlapping a free span, stops in Debug and ReleaseSafe,
-        /// and in every build where it joins at once.
+        /// the pool, joined with its free neighbours at once. A run outside the pool, and one that
+        /// overlaps a free run (freed twice), stop in every build.
         pub fn free(p: *Self, freed: Run) void {
             p.check(freed);
             if (freed.len == 0) return;
             const start = freed.start.raw();
             const spans = &p.aegis_free_spans;
-            if (checked) spans.checkUnbinned(start, freed.len);
+            p.aegis_freed.give(start, freed.len);
             p.aegis_runs -= 1;
             if (freed.len <= bin_max and start + freed.len != p.end()) {
-                if (checked) spans.checkDisjoint(start, freed.len);
                 spans.binPush(.{ .start = start, .len = freed.len });
                 return;
             }
@@ -169,6 +178,7 @@ pub fn RunPool(comptime T: type, comptime Tag: type) type {
             if (merged.start + merged.len == p.end()) {
                 // The pool's last items: the end comes back to the span's start.
                 if (joins_before) spans.remove(merged.start);
+                p.aegis_freed.take(merged.start, merged.len);
                 p.aegis_items = p.aegis_region.truncate(T, p.aegis_items, merged.start);
             } else if (joins_before) {
                 spans.set(merged.start, merged.start, merged.len);
@@ -187,6 +197,7 @@ pub fn RunPool(comptime T: type, comptime Tag: type) type {
         /// Every run back at once, pages kept committed; every earlier run is outside the pool.
         pub fn recycleAll(p: *Self) void {
             p.aegis_free_spans.clear();
+            p.aegis_freed.clear();
             p.aegis_items = p.aegis_region.truncate(T, p.aegis_items, 0);
             p.aegis_runs = 0;
         }
@@ -196,6 +207,60 @@ pub fn RunPool(comptime T: type, comptime Tag: type) type {
         }
     };
 }
+
+/// A bit an item of the pool, set while the item is free: a run of up to 64 items is one word, or two
+/// where it crosses into the next. The bits from the pool's end on are zero.
+const Freed = struct {
+    region: Region,
+    words: []u64 = &.{},
+
+    const word_bits = 64;
+
+    /// The words a range of items covers, each with the range's bits in it.
+    const Range = struct {
+        at: u32,
+        left: u32,
+
+        const Part = struct { word: usize, mask: u64 };
+
+        fn next(r: *Range) ?Part {
+            if (r.left == 0) return null;
+            const low = r.at % word_bits;
+            const n = @min(r.left, word_bits - low);
+            const ones = @as(u64, std.math.maxInt(u64)) >> @intCast(word_bits - n); // safe: n is 1 to 64
+            defer {
+                r.at +%= n; // the last range may end one past the largest u32
+                r.left -= n;
+            }
+            return .{ .word = r.at / word_bits, .mask = ones << @intCast(low) }; // safe: low is under 64
+        }
+    };
+
+    /// Words for a pool of `items` items, the new ones zero.
+    fn cover(f: *Freed, items: u32) Region.Error!void {
+        const need = items / word_bits + @intFromBool(items % word_bits != 0);
+        const had = f.words.len;
+        if (need <= had) return;
+        f.words = try f.region.extend(u64, f.words, need - had);
+        @memset(f.words[had..], 0);
+    }
+    /// The items become free; any that is free already stops the program.
+    fn give(f: *Freed, start: u32, len: u32) void {
+        var range: Range = .{ .at = start, .left = len };
+        while (range.next()) |part| {
+            assert.invariant(f.words[part.word] & part.mask == 0, "run freed twice or overlapping a free run");
+            f.words[part.word] |= part.mask;
+        }
+    }
+    /// The items are free no longer: in a run, or past the pool's end.
+    fn take(f: *Freed, start: u32, len: u32) void {
+        var range: Range = .{ .at = start, .left = len };
+        while (range.next()) |part| f.words[part.word] &= ~part.mask;
+    }
+    fn clear(f: *Freed) void {
+        f.words = f.region.truncate(u64, f.words, 0);
+    }
+};
 
 /// A free span: `len` items from `start`.
 const Span = struct { start: u32, len: u32 };
@@ -333,22 +398,6 @@ const Spans = struct {
         s.binned_items -= len;
         return start;
     }
-    /// Checked builds: the run is not on its length's bin already (freed twice).
-    fn checkUnbinned(s: *const Spans, start: u32, len: u32) void {
-        if (len > longest_binned) return;
-        var at = s.bins[len];
-        while (at != none) {
-            const nd = s.node(at);
-            for (nd.keys[0..nd.count]) |binned| if (binned == start) @panic("run freed twice or overlapping a free run");
-            at = nd.children[0];
-        }
-    }
-    /// Checked builds: the run overlaps none of the tree's spans.
-    fn checkDisjoint(s: *const Spans, start: u32, len: u32) void {
-        if (s.below(start + 1)) |b| if (b.start + b.len > start) @panic("run freed twice or overlapping a free run");
-        if (s.atOrAfter(start)) |a| if (start + len > a.start) @panic("run freed twice or overlapping a free run");
-    }
-
     /// The span with the least start whose length is at least `n`.
     fn firstFit(s: *const Spans, n: u32) ?Span {
         if (s.root == none) return null;

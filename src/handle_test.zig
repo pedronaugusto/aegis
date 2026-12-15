@@ -596,7 +596,7 @@ test "Offset names a byte of a region's live memory, checked in every build" {
 
 const Runs = h.RunPool(u32, Tag);
 fn runs() !Runs {
-    return .init(try reserved(64 << 20), try reserved(64 << 20));
+    return .init(try reserved(64 << 20), try reserved(64 << 20), try reserved(1 << 20));
 }
 
 test "RunPool fits first in index order, coalesces, and grows at the end" {
@@ -792,6 +792,17 @@ fn runTrace(_: void, case: *shake.Case) anyerror!void {
         }
         try t.expectEqual(used, p.used());
         try t.expectEqual(model.owner.items.len, p.aegis_items.len);
+        // A bit for each free item, binned or joined, and none for a live one or past the end.
+        for (p.aegis_freed.words, 0..) |word, i| {
+            var expected: u64 = 0;
+            for (0..64) |k| {
+                const item = i * 64 + k;
+                if (item >= model.owner.items.len) break;
+                const owner = model.owner.items[item];
+                if (owner == 0 or owner == RunModel.binned) expected |= @as(u64, 1) << @intCast(k);
+            }
+            try t.expectEqual(expected, word);
+        }
     }
 }
 

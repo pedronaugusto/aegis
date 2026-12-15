@@ -7,16 +7,18 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 ### Breaking
 
 - `handle.SecondaryMap` keeps one association per primary slot, at the key's slot index, found by comparing the whole key: no hash index, so a resolve is a bounds check and a compare. `SecondaryMap.init(entries)` takes the region alone, where it was `init(gpa, entries)`: nothing allocates from an allocator any more, and `SecondaryMap.PutError` no longer holds `std.mem.Allocator.Error`. `SecondaryMap.put` returns `?SecondaryMap.Evicted` (`key`, `value`), where it returned `void`: a stale association, whose key the primary removed, no longer stays beside a newer key at the same slot. The newer key's `put` takes the slot and hands the older association back, and the caller cleans up its value in the same call. A slot held by another primary's key, or by a newer key, is `error.InvalidKey`. `get`, `getConst`, `remove`, `prune`, `clear` and their errors are as before. `lint_rules` names the map's private fields as they now are (its region and its entries).
+- `handle.RunPool.init` takes a third region: `init(items, nodes, freed)`, where it was `init(items, nodes)`. `freed` holds one bit an item, set while the item is free, so the check of a freed run is a word or two in every build: an eighth of the items' bytes for a pool of bytes, a 64th for eight-byte items. Migration: pass a region that holds a bit for each item the pool may hold, rounded up to eight bytes.
 
 ### Added
 
 - `handle.RunPool(T, Tag).bin_max`: the longest run a bin holds (64 items).
+- `secret.audited_profiles.zig`: the Zig version whose lowering of the choice kernels was inspected, 0.17.1. `secret.Choice.audited` is true on that version alone.
 
 ### Changed
 
 - Requires Zig 0.17.1 (`minimum_zig_version`), the family's Zig.
 - Development on preflight 4352cd2, and the workflow generated for its ci, release and nightly tiers.
-- `handle.RunPool` takes an exact-length freed run first: a freed run of up to `bin_max` items waits in a bin of its length, unjoined, and an allocation of that length takes the newest one back with no search of the free spans. A longer run, or one ending the pool, still joins its free neighbours at once. When no bin and no joined span fits, every binned run joins its neighbours and first fit runs again before the pool grows, so it still grows only when no joined free span holds the run. Allocation is no longer first fit in index order for runs a bin can serve. A run freed twice that a bin holds stops in Debug and ReleaseSafe; outside them only a run that joins at once is checked against the free spans. About 2.5x faster under a program's churn (thousands of live runs of up to 64 items).
+- `handle.RunPool` takes an exact-length freed run first: a freed run of up to `bin_max` items waits in a bin of its length, unjoined, and an allocation of that length takes the newest one back with no search of the free spans. A longer run, or one ending the pool, still joins its free neighbours at once. When no bin and no joined span fits, every binned run joins its neighbours and first fit runs again before the pool grows, so it still grows only when no joined free span holds the run. Allocation is no longer first fit in index order for runs a bin can serve. A run freed twice still stops in every build, and so does one that overlaps a binned run. About 2.5x faster under a program's churn (thousands of live runs of up to 64 items).
 
 ### Fixed
 

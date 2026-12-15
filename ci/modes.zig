@@ -61,6 +61,8 @@ pub const cases = [_]Case{
     .{ .module = "handle", .name = "slot-free-twice", .when = .checked, .message = "slot freed twice", .run = slotFreeTwice },
     .{ .module = "handle", .name = "slot-out-of-range", .when = .always, .message = "slot handle out of range", .run = slotOutOfRange },
     .{ .module = "handle", .name = "run-free-twice", .when = .always, .message = "run freed twice", .run = runFreeTwice },
+    .{ .module = "handle", .name = "run-free-twice-long", .when = .always, .message = "run freed twice", .run = runFreeTwiceLong },
+    .{ .module = "handle", .name = "run-free-overlap", .when = .always, .message = "overlapping a free run", .run = runFreeOverlap },
     .{ .module = "Region", .name = "region-tail-shrink", .when = .always, .message = "region tail shrunk past its length", .run = regionTailShrink },
     .{ .module = "flat", .name = "flat-wrong-variant", .when = .always, .message = "Flat union read as a variant it does not hold", .run = flatWrongVariant },
     .{ .module = "flat", .name = "flat-element-past", .when = .always, .message = "Flat element past its slice", .run = flatElementPast },
@@ -417,13 +419,37 @@ fn slotOutOfRange(_: std.process.Init) !void {
     std.mem.doNotOptimizeAway(pool.get(@fromBackingInt(1)).*);
 }
 
-fn runFreeTwice(_: std.process.Init) !void {
-    var pool = a.handle.RunPool(u64, struct {}).init(try region(), try region());
+const Runs = a.handle.RunPool(u64, struct {});
+
+/// Frees a run of `n` items twice, another run after it, so neither free ends the pool.
+fn freeTwice(n: u32) !void {
+    var pool = Runs.init(try region(), try region(), try region());
     defer pool.deinit();
-    const first = try pool.alloc(4);
+    const first = try pool.alloc(n);
     _ = try pool.alloc(4);
     pool.free(first);
     pool.free(first);
+}
+
+/// A run its length's bin holds.
+fn runFreeTwice(_: std.process.Init) !void {
+    try freeTwice(4);
+}
+
+/// A run too long for a bin, joined at once.
+fn runFreeTwiceLong(_: std.process.Init) !void {
+    try freeTwice(Runs.bin_max + 1);
+}
+
+/// A run whose last items are a run already free, of another start and length.
+fn runFreeOverlap(_: std.process.Init) !void {
+    var pool = Runs.init(try region(), try region(), try region());
+    defer pool.deinit();
+    const whole = try pool.alloc(8);
+    _ = try pool.alloc(4);
+    const tail: Runs.Run = .{ .start = @fromBackingInt(whole.start.raw() + 5), .len = 3 };
+    pool.free(tail);
+    pool.free(whole);
 }
 
 const FlatPick = union(enum) { n: u32, s: []const u8 };
