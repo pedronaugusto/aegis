@@ -45,7 +45,7 @@ pub fn main(init: std.process.Init) !void {
                 return error.FaultPointLeft;
             }
             var evidence: std.Io.Writer.Allocating = .init(a);
-            try evidence.writer.print("# {s} {s} parity\n\nZig 0.17.0, LLVM, baseline CPU, stripped object. Every pair has identical emitted instructions (shared aliases or normalized assembly) and equal code size; a `_switch` row may be smaller than the idiomatic switch it is held against, never larger. The storage and alignment assertions beside the fixtures compile.\n\n", .{ target, mode });
+            try evidence.writer.print("# {s} {s} parity\n\nZig " ++ @import("builtin").zig_version_string ++ ", LLVM, baseline CPU, stripped object. Every pair has identical emitted instructions (shared aliases or normalized assembly) and equal code size; a `_switch` row may be smaller than the idiomatic switch it is held against, never larger. The storage and alignment assertions beside the fixtures compile.\n\n", .{ target, mode });
             for (names) |name| {
                 const base = try alias(a, ir, try exportName(a, "baseline", name));
                 const wrap = try alias(a, ir, try exportName(a, "wrapper", name));

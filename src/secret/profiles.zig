@@ -1,6 +1,11 @@
 //! The builds `zig build check-choices` inspects: a target and a CPU model, each compiled
-//! with Zig 0.17.0's LLVM backend in every optimize mode and side-channel mitigation level.
+//! with the LLVM backend of Zig `zig` in every optimize mode and side-channel mitigation level.
 //! `Choice.audited` is true for a build that is one of them. Pure data: no imports.
+
+/// The Zig whose lowering check-choices inspected, as `builtin.zig_version_string` spells it: another
+/// version, a development build among them, is unaudited. aegis's development build refuses a
+/// `minimum_zig_version` that is not this one, so a Zig bump audits again before it moves this.
+pub const zig = "0.17.1";
 
 pub const Profile = struct {
     /// The target triple as `-target` takes it.

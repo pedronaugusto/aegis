@@ -11,9 +11,9 @@ pub const Choice = packed struct(u1) {
     aegis_bit: u1,
     pub const FromBitError = error{InvalidBit};
     /// Whether this build is one whose lowering of these kernels `zig build check-choices`
-    /// inspects: Zig 0.17.0's LLVM backend, a listed target and CPU model with that model's
-    /// own features, and side-channel mitigations on. Other builds run the same source,
-    /// without that evidence; a caller that requires it asserts this at compile time.
+    /// inspects: the LLVM backend of the Zig `audited_profiles.zig` names, a listed target and
+    /// CPU model with that model's own features, and side-channel mitigations on. Other builds
+    /// run the same source, without that evidence; a caller that requires it asserts this at compile time.
     pub const audited: bool = auditedBuild();
     /// The imported bit is PUBLIC; invalid values are rejected in every mode.
     pub inline fn fromBit(bit: u8) FromBitError!Choice {
@@ -122,7 +122,7 @@ inline fn partialOverlap(comptime N: usize, out: *[N]u8, source: *const [N]u8) b
     return if (d > s) d - s < N else s - d < N;
 }
 fn auditedBuild() bool {
-    if (builtin.zig_version.major != 0 or builtin.zig_version.minor != 17 or builtin.zig_version.patch != 0 or builtin.zig_version.pre != null) return false;
+    if (!std.mem.eql(u8, builtin.zig_version_string, profiles.zig)) return false;
     if (builtin.zig_backend != .stage2_llvm) return false;
     if (std.options.side_channels_mitigations == .none) return false;
     @setEvalBranchQuota(100_000);

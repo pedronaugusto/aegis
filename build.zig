@@ -14,6 +14,10 @@ pub fn build(b: *std.Build) void {
 /// aegis's development: its tests, examples, contract programs and benchmarks,
 /// under preflight's gate. Run through bay.
 pub fn dev(b: *std.Build, tools: type) void {
+    comptime {
+        const audited = @import("src/secret/profiles.zig").zig;
+        if (!std.mem.eql(u8, @import("build.zig.zon").minimum_zig_version, audited)) @compileError("minimum_zig_version is not the Zig whose secret.Choice lowering was audited, " ++ audited ++ ": run check-choices on the new one, then name it in src/secret/profiles.zig and docs/design.md");
+    }
     const target = b.standardTargetOptions(.{ .default_target = .{ .cpu_model = .baseline } });
     const optimize = b.standardOptimizeOption(.{});
     const tsan = b.option(bool, "thread-sanitizer", "Instrument native thread contention on Linux") orelse false;

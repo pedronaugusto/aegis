@@ -42,7 +42,7 @@ fn compare(init: std.process.Init, target: []const u8, mode: []const u8, stem: [
     const ir = try dir.readFileAlloc(init.io, try arena.print("{s}.ll", .{stem}), arena, .limited(32 * 1024 * 1024));
     const object = try dir.readFileAlloc(init.io, try arena.print("{s}.o", .{stem}), arena, .limited(32 * 1024 * 1024));
     var evidence: std.Io.Writer.Allocating = .init(arena);
-    try evidence.writer.print("# {s} {s} parity: handles, input and error context\n\nZig 0.17.0, LLVM, baseline CPU, stripped object. Every pair has identical emitted instructions (shared aliases or normalized assembly) and equal code size.\n\n", .{ target, mode });
+    try evidence.writer.print("# {s} {s} parity: handles, input and error context\n\nZig " ++ @import("builtin").zig_version_string ++ ", LLVM, baseline CPU, stripped object. Every pair has identical emitted instructions (shared aliases or normalized assembly) and equal code size.\n\n", .{ target, mode });
     for (names) |name| {
         const base = try emitted.exportName(arena, "baseline", name);
         const wrap = try emitted.exportName(arena, "wrapper", name);
