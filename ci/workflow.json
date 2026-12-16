@@ -14,7 +14,7 @@
       "name": "Contracts (values)",
       "step": "contracts-values",
       "tiers": ["release"],
-      "within": "Cross compile",
+      "within": "test (ubuntu-latest, ReleaseSafe)",
       "setup": false
     },
     {
