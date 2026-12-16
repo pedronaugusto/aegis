@@ -324,8 +324,8 @@ fn contractModule(b: *std.Build, p: *std.Build, source: []const u8, target: std.
     return b.createModule(.{ .root_source_file = p.path(source), .target = target, .optimize = mode, .imports = &.{.{ .name = "aegis", .module = b.dependency("aegis", .{ .target = target, .optimize = mode }).module("aegis") }} });
 }
 
-// The contract gates split into groups of near-equal hosted cost. Each group is
-// one hosted job, and `contracts` runs them all.
+// The contract gates split into groups of near-equal hosted cost. Each group
+// runs inside one hosted job, and `contracts` runs them all.
 fn contractGroups(b: *std.Build) void {
     const groups = [_]struct { name: []const u8, description: []const u8, steps: []const []const u8 }{
         .{ .name = "contracts-values", .description = "Run the value, owner and published-module contracts: paired kernels, layouts, the ABI, the portable profiles and the mode matrix", .steps = &.{ "check-negative", "check-parity", "check-contracts", "check-secret-bytes", "check-layouts", "check-flat-profiles", "check-modes", "check-a67", "check-handles-input", "check-a10", "check-a12", "check-consumer" } },

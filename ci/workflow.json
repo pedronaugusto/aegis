@@ -13,13 +13,15 @@
     {
       "name": "Contracts (values)",
       "step": "contracts-values",
-      "tiers": ["ci"],
+      "tiers": ["release"],
+      "within": "Cross compile",
       "setup": false
     },
     {
       "name": "Contracts (choices)",
       "step": "contracts-choices",
-      "tiers": ["ci"],
+      "tiers": ["release"],
+      "within": "hardened",
       "setup": false
     },
     {
