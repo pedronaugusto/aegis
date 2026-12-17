@@ -18,7 +18,7 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 ### Changed
 
 - Requires Zig 0.17.1 (`minimum_zig_version`), the family's Zig.
-- Development on preflight e01dad4, and the workflow generated for its ci, release and nightly tiers (its Windows links in one job, and its own ThreadSanitizer run inside the Linux ReleaseFast suite's job).
+- Development on preflight 8a44524, and the workflow generated for its ci, release and nightly tiers (its Windows links in one job, and its own ThreadSanitizer run inside the Linux ReleaseFast suite's job).
 - The hosted release and nightly runs take the release contracts, `contracts-values` and `contracts-choices`, in place of each landing's run: cold, either one ran past a landing job's ten minutes. `bay contracts` runs both locally, as before.
 - `handle.RunPool` takes an exact-length freed run first: a freed run of up to `bin_max` items waits in a bin of its length, unjoined, and an allocation of that length takes the newest one back with no search of the free spans. A longer run, or one ending the pool, still joins its free neighbours at once. When no bin and no joined span fits, every binned run joins its neighbours and first fit runs again before the pool grows, so it still grows only when no joined free span holds the run. Allocation is no longer first fit in index order for runs a bin can serve. A run freed twice still stops in every build, and so does one that overlaps a binned run. About 2.5x faster under a program's churn (thousands of live runs of up to 64 items).
 
