@@ -1,4 +1,5 @@
 {
+  "release_legs": "apart",
   "links_in_one_job": ["windows"],
   "hardened": true,
   "targets": [
@@ -14,8 +15,7 @@
     {
       "name": "Contracts (values)",
       "step": "contracts-values",
-      "tiers": ["release"],
-      "within": "test (ubuntu-latest, ReleaseSafe)",
+      "tiers": ["release", "nightly"],
       "setup": false
     },
     {
