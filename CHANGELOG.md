@@ -8,6 +8,8 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 
 ### Changed
 
+- Development on preflight 0.23.1, the workflow generated for it; `site` in ci/preflight.json says what the package
+  is in a release's `site.json`.
 - Development on preflight 0.21.1, the workflow generated for it.
 - Reads the target through `builtin.target` (`.cpu`, `.os`, `.abi`) and safety through `builtin.optimize.runtimeSafety()`, where it read Zig 0.17's deprecated `builtin.cpu`, `builtin.os`, `builtin.abi` and `std.debug.runtime_safety`; no behaviour changes.
 

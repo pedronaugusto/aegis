@@ -1,4 +1,5 @@
 {
+  "site": {"description": "Types that make Zig code safe by construction", "category": "safety", "license": "MIT"},
   "policy": "family",
   "sources": [
     "src"
