@@ -8,6 +8,7 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 
 - Development on preflight 0.23.1, the workflow generated for it; `site` in ci/preflight.json says what the package
   is in a release's `site.json`.
+- The development build pins shakedown 0.8.0, its release, where it pinned commit b99b768.
 
 ## [0.5.1] - 2026-12-20
 
