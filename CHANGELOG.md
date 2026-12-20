@@ -4,6 +4,8 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-20
+
 ### Changed
 
 - Development on preflight 0.23.1, the workflow generated for it; `site` in ci/preflight.json says what the package
