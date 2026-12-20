@@ -8,7 +8,7 @@ const diagnostics = builtin.optimize == .debug;
 /// The ownership check that follows Zig's runtime safety (Debug and ReleaseSafe): a live flag, which
 /// stops a second release and any use after one. A double release of a handle owner closes a
 /// descriptor the system may already have given to another file.
-const checked = std.debug.runtime_safety;
+const checked = builtin.optimize.runtimeSafety();
 /// Never copy a bound owner. Borrows end on mutation, transfer or cleanup. Debug and ReleaseSafe stop a
 /// second release and any use after one; Debug also stops a copy made after the owner was bound.
 /// This cannot detect pre-binding copies, reflection or omitted deinit.
@@ -195,14 +195,14 @@ pub const ReadFileError = std.Io.File.OpenError || std.Io.File.StatError || std.
 /// (ELOOP); on FreeBSD, whose open says EMLINK for a link under O_NOFOLLOW, std 0.17 returns
 /// `Unexpected`.
 pub fn readFile(io: std.Io, dir: std.Io.Dir, sub_path: []const u8, gpa: std.mem.Allocator, limit: units.Bytes(u64)) ReadFileError![]u8 {
-    var file = try dir.openFile(io, sub_path, .{ .allow_directory = builtin.os.tag != .windows });
+    var file = try dir.openFile(io, sub_path, .{ .allow_directory = builtin.target.os.tag != .windows });
     defer file.close(io);
     return readWhole(io, file, gpa, limit, null);
 }
 
 /// `readFile`, its bytes followed by `sentinel` (source text a parser reads to its end: `0`).
 pub fn readFileSentinel(io: std.Io, dir: std.Io.Dir, sub_path: []const u8, gpa: std.mem.Allocator, limit: units.Bytes(u64), comptime sentinel: u8) ReadFileError![:sentinel]u8 {
-    var file = try dir.openFile(io, sub_path, .{ .allow_directory = builtin.os.tag != .windows });
+    var file = try dir.openFile(io, sub_path, .{ .allow_directory = builtin.target.os.tag != .windows });
     defer file.close(io);
     return readWhole(io, file, gpa, limit, sentinel);
 }

@@ -4,6 +4,11 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 
 ## [Unreleased]
 
+### Changed
+
+- Development on preflight 0.21.1, the workflow generated for it.
+- Reads the target through `builtin.target` (`.cpu`, `.os`, `.abi`) and safety through `builtin.optimize.runtimeSafety()`, where it read Zig 0.17's deprecated `builtin.cpu`, `builtin.os`, `builtin.abi` and `std.debug.runtime_safety`; no behaviour changes.
+
 ## [0.5.0] - 2026-11-25
 
 ### Breaking

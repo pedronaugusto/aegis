@@ -15,7 +15,7 @@ const checked = builtin.optimize == .debug or builtin.optimize == .safe;
 
 /// Whether this target reserves address space. Elsewhere (wasm, freestanding) a region is a
 /// caller's buffer, `fixed`, with the same type and operations.
-pub const can_reserve = builtin.os.tag == .windows or builtin.os.tag == .linux or builtin.os.tag.isDarwin() or builtin.os.tag.isBSD();
+pub const can_reserve = builtin.target.os.tag == .windows or builtin.target.os.tag == .linux or builtin.target.os.tag.isDarwin() or builtin.target.os.tag.isBSD();
 
 /// Commits grow by at least this much, doubling with the region up to `max_step`.
 const min_step = 64 * 1024;
@@ -98,7 +98,7 @@ pub fn extend(r: *Region, comptime T: type, items: []T, n: usize) Error![]T {
     const more = std.math.mul(usize, n, @sizeOf(T)) catch return error.LimitExceeded;
     // Aligned as a push is, the new items start where `items` end when they end at the top.
     const at = try r.bump(more, @alignOf(T));
-    if (std.debug.runtime_safety) assert.invariant(items.len == 0 or at == r.offset(std.mem.sliceAsBytes(items)) + items.len * @sizeOf(T), "a region extends only the items at its top");
+    if (builtin.optimize.runtimeSafety()) assert.invariant(items.len == 0 or at == r.offset(std.mem.sliceAsBytes(items)) + items.len * @sizeOf(T), "a region extends only the items at its top");
     // Where the items start: fresh at `at`, or where they already are.
     const first = if (items.len == 0) view.items(T, r.memory[at..at], 0) else items;
     return view.grown(T, first, items.len + n);

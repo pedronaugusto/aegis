@@ -9,7 +9,7 @@ const builtin = @import("builtin");
 /// is needed beyond what the target already has: a processor with FEAT_DIT, which the caller
 /// established (setting it on one without traps). Only an AArch64 build reaches it.
 pub inline fn readDit() u64 {
-    comptime std.debug.assert(builtin.cpu.arch == .aarch64);
+    comptime std.debug.assert(builtin.target.cpu.arch == .aarch64);
     return asm volatile ("mrs %[value], s3_3_c4_c2_5"
         : [value] "=r" (-> u64),
     );
@@ -17,7 +17,7 @@ pub inline fn readDit() u64 {
 
 /// Writes AArch64's DIT register; as `readDit`.
 pub inline fn writeDit(value: u64) void {
-    comptime std.debug.assert(builtin.cpu.arch == .aarch64);
+    comptime std.debug.assert(builtin.target.cpu.arch == .aarch64);
     asm volatile ("msr s3_3_c4_c2_5, %[value]"
         :
         : [value] "r" (value),
@@ -26,12 +26,12 @@ pub inline fn writeDit(value: u64) void {
 
 /// The kernel's hardware capability word (AT_HWCAP): Linux only.
 pub fn hwcap() usize {
-    comptime std.debug.assert(builtin.os.tag == .linux);
+    comptime std.debug.assert(builtin.target.os.tag == .linux);
     return if (builtin.link_libc) std.c.getauxval(std.elf.AT.HWCAP) else std.os.linux.getauxval(std.elf.AT.HWCAP);
 }
 
 /// Linux's HWCAP bit for FEAT_DIT.
-pub const hwcap_dit = if (builtin.os.tag == .linux) std.os.linux.HWCAP.DIT else 0;
+pub const hwcap_dit = if (builtin.target.os.tag == .linux) std.os.linux.HWCAP.DIT else 0;
 
 /// The `bytes` of stack just below the calling frame, read as they are: inline, so the frame is
 /// the caller's, which must be a frame of its own (noinline) whose callees used that stack.
