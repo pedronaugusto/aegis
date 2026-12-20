@@ -3,75 +3,147 @@
 const std = @import("std");
 const cases = @import("choice_callers.zig");
 const profiles = @import("aegis").secret.audited_profiles;
+/// One checked build: a profile's target and CPU, an optimization mode and a side-channel
+/// mitigation, compiled to LLVM IR and assembly at `stem`.
+const Build = struct {
+    target: []const u8,
+    cpu: []const u8,
+    mode: []const u8,
+    mitigation: []const u8,
+    stem: []const u8,
+    argv: []const []const u8,
+    /// The compiler's standard error when it failed, or the error that kept it from running.
+    outcome: anyerror![]u8 = error.NotCompiled,
+};
+
+const modes = [_][]const u8{ "Debug", "ReleaseFast", "ReleaseSafe", "ReleaseSmall" };
+const mitigations = [_][]const u8{ "basic", "medium", "full" };
+
 pub fn main(init: std.process.Init) !void {
     const a = init.arena.allocator();
+    const io = init.io;
     const dir = std.Io.Dir.cwd();
     const args = try init.minimal.args.toSlice(a);
     // The Zig to compile with, and the directory the report goes to.
     if (args.len != 3) return error.ZigAndEvidenceDirectoryRequired;
     const destination = ".zig-cache/a5-proof";
-    try dir.createDirPath(init.io, destination);
-    try dir.createDirPath(init.io, args[2]);
+    try dir.createDirPath(io, destination);
+    try dir.createDirPath(io, args[2]);
+    // Each mitigation's profile module, written once: the builds run side by side and read them.
+    var profile_paths: [mitigations.len][]const u8 = undefined;
+    for (mitigations, &profile_paths) |mitigation, *path| {
+        path.* = try a.print("{s}/profile-{s}.zig", .{ destination, mitigation });
+        try dir.writeFile(io, .{ .sub_path = path.*, .data = try a.print("const std = @import(\"std\");\npub const mitigation: std.crypto.SideChannelsMitigations = .{s};\n", .{mitigation}) });
+    }
+    var builds: std.ArrayList(Build) = .empty;
+    for (profiles.all) |entry| for (modes) |mode| for (mitigations, profile_paths) |mitigation, profile| {
+        const stem = try a.print("{s}/{s}-{s}-{s}-{s}", .{ destination, entry.target, entry.cpu, mode, mitigation });
+        try builds.append(a, .{
+            .target = entry.target,
+            .cpu = entry.cpu,
+            .mode = mode,
+            .mitigation = mitigation,
+            .stem = stem,
+            .argv = try a.dupe([]const u8, &.{ args[1], "build-obj", try a.print("-O{s}", .{mode}), "-target", entry.target, try a.print("-mcpu={s}", .{entry.cpu}), "-fllvm", "-fstrip", "--dep", "aegis", "--dep", "profile", "-Mroot=ci/choice_parity.zig", "-Maegis=src/root.zig", try a.print("-Mprofile={s}", .{profile}), try a.print("-femit-llvm-ir={s}.ll", .{stem}), try a.print("-femit-asm={s}.s", .{stem}), "-fno-emit-bin" }),
+        });
+    };
+    // The compiles are the job's time, each one Zig process on one core: they run side by side,
+    // as many at once as the runner has cores (`PREFLIGHT_JOBS` where the plan sets it), and the
+    // audits read their output in order once all have ended.
+    const width = @max(1, @min(builds.items.len, jobs(init.environ_map)));
+    var next: std.atomic.Value(usize) = .init(0);
+    var group: std.Io.Group = .init;
+    for (0..width) |_| try group.concurrent(io, compileAll, .{ io, init.gpa, builds.items, &next });
+    try group.await(io);
     var report = std.Io.Writer.Allocating.init(a);
     var checked: usize = 0;
-    for (profiles.all) |entry| {
-        const target = entry.target;
-        for ([_][]const u8{ "Debug", "ReleaseFast", "ReleaseSafe", "ReleaseSmall" }) |mode| {
-            for ([_][]const u8{ "basic", "medium", "full" }) |mitigation| {
-                const profile = try a.print("{s}/profile.zig", .{destination});
-                try dir.writeFile(init.io, .{ .sub_path = profile, .data = try a.print("const std = @import(\"std\");\npub const mitigation: std.crypto.SideChannelsMitigations = .{s};\n", .{mitigation}) });
-                const stem = try a.print("{s}/{s}-{s}-{s}-{s}", .{ destination, target, entry.cpu, mode, mitigation });
-                const result = try std.process.run(init.gpa, init.io, .{ .argv = &.{ args[1], "build-obj", try a.print("-O{s}", .{mode}), "-target", target, try a.print("-mcpu={s}", .{entry.cpu}), "-fllvm", "-fstrip", "--dep", "aegis", "--dep", "profile", "-Mroot=ci/choice_parity.zig", "-Maegis=src/root.zig", try a.print("-Mprofile={s}", .{profile}), try a.print("-femit-llvm-ir={s}.ll", .{stem}), try a.print("-femit-asm={s}.s", .{stem}), "-fno-emit-bin" }, .stdout_limit = .limited(4096), .stderr_limit = .limited(65536) });
-                defer init.gpa.free(result.stdout);
-                defer init.gpa.free(result.stderr);
-                if (result.term != .exited or result.term.exited != 0) {
-                    var err = std.Io.File.stderr().writer(init.io, &.{});
-                    try err.interface.writeAll(result.stderr);
-                    return error.CallerCompilationFailed;
-                }
-                var profile_arena = std.heap.ArenaAllocator.init(init.gpa);
-                defer profile_arena.deinit();
-                const scratch = profile_arena.allocator();
-                const ir = try dir.readFileAlloc(init.io, try a.print("{s}.ll", .{stem}), scratch, .limited(64 * 1024 * 1024));
-                const assembly = try dir.readFileAlloc(init.io, try a.print("{s}.s", .{stem}), scratch, .limited(64 * 1024 * 1024));
-                inline for (.{ "leakBranch", "leakIndex", "leakCall" }) |unsafe_name| {
-                    const unsafe_body = try function(scratch, ir, try alias(a, ir, unsafe_name));
-                    var diagnosed = false;
-                    audit(scratch, unsafe_body) catch |err| {
-                        if (err != error.SecretDependentControlOrAddress and err != error.UninlinedSecretHelper) return err;
-                        diagnosed = true;
-                    };
-                    if (!diagnosed) return error.UnsafeCallerNotDetected;
-                }
-                inline for (cases.names) |name| {
-                    const bn = try exportName(a, "baseline", name);
-                    const wn = try exportName(a, "wrapper", name);
-                    const ba = try assemblyAlias(a, assembly, bn, target);
-                    const wa = try assemblyAlias(a, assembly, wn, target);
-                    const bi = try instructions(scratch, assembly, ba, target);
-                    const wi = try instructions(scratch, assembly, wa, target);
-                    if (!std.mem.eql(u8, mode, "Debug") and !std.mem.eql(u8, bi, wi)) {
-                        var err = std.Io.File.stderr().writer(init.io, &.{});
-                        try err.interface.print("{s} {s} {s} {s} {s}: caller instruction mismatch\n", .{ target, entry.cpu, mode, mitigation, name });
-                        return error.CallerCostMismatch;
-                    }
-                    // Retain the exact enclosing bodies; semantic taint review is a separate gate.
-                    const wb = try function(scratch, ir, try alias(a, ir, wn));
-                    audit(scratch, wb) catch |err| {
-                        var failure = std.Io.File.stderr().writer(init.io, &.{});
-                        try failure.interface.print("{s} {s} {s} {s} {s}: caller audit {s}\n", .{ target, entry.cpu, mode, mitigation, name, @errorName(err) });
-                        try failure.interface.flush();
-                        return err;
-                    };
-                    try report.writer.print("{s} {s} {s} {s} {s} checked-caller bytes-of-normalized-text={d} caller-ir={d}\n", .{ target, entry.cpu, mode, mitigation, name, wi.len, wb.len });
-                }
-                checked += 1;
-            }
+    for (builds.items) |build| {
+        const target = build.target;
+        const mode = build.mode;
+        const stderr = build.outcome catch |err| {
+            var failure = std.Io.File.stderr().writer(io, &.{});
+            try failure.interface.print("{s} {s} {s} {s}: the compile did not run: {t}\n", .{ target, build.cpu, mode, build.mitigation, err });
+            try failure.interface.flush();
+            return err;
+        };
+        if (stderr.len != 0) {
+            var err = std.Io.File.stderr().writer(io, &.{});
+            try err.interface.writeAll(stderr);
+            return error.CallerCompilationFailed;
         }
+        var profile_arena = std.heap.ArenaAllocator.init(init.gpa);
+        defer profile_arena.deinit();
+        const scratch = profile_arena.allocator();
+        const ir = try dir.readFileAlloc(io, try a.print("{s}.ll", .{build.stem}), scratch, .limited(64 * 1024 * 1024));
+        const assembly = try dir.readFileAlloc(io, try a.print("{s}.s", .{build.stem}), scratch, .limited(64 * 1024 * 1024));
+        inline for (.{ "leakBranch", "leakIndex", "leakCall" }) |unsafe_name| {
+            const unsafe_body = try function(scratch, ir, try alias(a, ir, unsafe_name));
+            var diagnosed = false;
+            audit(scratch, unsafe_body) catch |err| {
+                if (err != error.SecretDependentControlOrAddress and err != error.UninlinedSecretHelper) return err;
+                diagnosed = true;
+            };
+            if (!diagnosed) return error.UnsafeCallerNotDetected;
+        }
+        inline for (cases.names) |name| {
+            const bn = try exportName(a, "baseline", name);
+            const wn = try exportName(a, "wrapper", name);
+            const ba = try assemblyAlias(a, assembly, bn, target);
+            const wa = try assemblyAlias(a, assembly, wn, target);
+            const bi = try instructions(scratch, assembly, ba, target);
+            const wi = try instructions(scratch, assembly, wa, target);
+            if (!std.mem.eql(u8, mode, "Debug") and !std.mem.eql(u8, bi, wi)) {
+                var err = std.Io.File.stderr().writer(io, &.{});
+                try err.interface.print("{s} {s} {s} {s} {s}: caller instruction mismatch\n", .{ target, build.cpu, mode, build.mitigation, name });
+                return error.CallerCostMismatch;
+            }
+            // Retain the exact enclosing bodies; semantic taint review is a separate gate.
+            const wb = try function(scratch, ir, try alias(a, ir, wn));
+            audit(scratch, wb) catch |err| {
+                var failure = std.Io.File.stderr().writer(io, &.{});
+                try failure.interface.print("{s} {s} {s} {s} {s}: caller audit {s}\n", .{ target, build.cpu, mode, build.mitigation, name, @errorName(err) });
+                try failure.interface.flush();
+                return err;
+            };
+            try report.writer.print("{s} {s} {s} {s} {s} checked-caller bytes-of-normalized-text={d} caller-ir={d}\n", .{ target, build.cpu, mode, build.mitigation, name, wi.len, wb.len });
+        }
+        checked += 1;
     }
-    try dir.writeFile(init.io, .{ .sub_path = try a.print("{s}/parity.txt", .{args[2]}), .data = report.written() });
-    var out = std.Io.File.stdout().writer(init.io, &.{});
+    try dir.writeFile(io, .{ .sub_path = try a.print("{s}/parity.txt", .{args[2]}), .data = report.written() });
+    var out = std.Io.File.stdout().writer(io, &.{});
     try out.interface.print("A5 caller parity: {d} profiles, {d} builds checked\n", .{ profiles.all.len, checked });
+}
+
+/// The compiles that may run at once: `PREFLIGHT_JOBS`, which preflight's plan and a local
+/// runner's scheduler set, else the machine's CPUs.
+fn jobs(environ: *const std.process.Environ.Map) usize {
+    if (environ.get("PREFLIGHT_JOBS")) |text| {
+        const count = std.fmt.parseInt(usize, text, 10) catch 0; // safe: a count that does not read leaves the CPUs to decide
+        if (count != 0) return count;
+    }
+    return std.Thread.getCpuCount() catch 1; // safe: a machine that cannot count its CPUs compiles one at a time
+}
+
+/// One of the side-by-side workers: takes the next build not yet taken until none is left.
+fn compileAll(io: std.Io, gpa: std.mem.Allocator, builds: []Build, next: *std.atomic.Value(usize)) void {
+    while (true) {
+        const index = next.fetchAdd(1, .monotonic);
+        if (index >= builds.len) return;
+        builds[index].outcome = compile(io, gpa, builds[index].argv);
+    }
+}
+
+/// A build's compile: empty when Zig succeeded, else its standard error.
+fn compile(io: std.Io, gpa: std.mem.Allocator, argv: []const []const u8) ![]u8 {
+    const result = try std.process.run(gpa, io, .{ .argv = argv, .stdout_limit = .limited(4096), .stderr_limit = .limited(65536) });
+    gpa.free(result.stdout);
+    if (result.term == .exited and result.term.exited == 0) {
+        gpa.free(result.stderr);
+        return &.{};
+    }
+    if (result.stderr.len != 0) return result.stderr;
+    gpa.free(result.stderr);
+    return error.CompilerFailedSilently;
 }
 fn alias(a: std.mem.Allocator, ir: []const u8, name: []const u8) ![]const u8 {
     const marker = try a.print("@{s} = alias ", .{name});
