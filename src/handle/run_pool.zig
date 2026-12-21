@@ -50,13 +50,14 @@ pub fn RunPool(comptime T: type, comptime Tag: type) type {
             if (n == 0) return .{ .start = @fromBackingInt(0), .len = 0 };
             // Every node the tree can need once this run exists, so no free ever fails.
             try p.aegis_free_spans.reserve(p.aegis_runs + 1);
-            defer p.aegis_runs += 1;
             if (p.aegis_free_spans.firstFit(n)) |span| {
                 if (span.len == n) p.aegis_free_spans.remove(span.start) else p.aegis_free_spans.set(span.start, span.start + n, span.len - n);
+                p.aegis_runs += 1;
                 return .{ .start = @fromBackingInt(span.start), .len = n };
             }
             const start = p.end();
             try p.grow(n);
+            p.aegis_runs += 1;
             return .{ .start = @fromBackingInt(start), .len = n };
         }
         fn grow(p: *Self, n: u32) Error!void {

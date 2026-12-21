@@ -514,6 +514,25 @@ test "RunPool fits first in index order, coalesces, and grows at the end" {
     try t.expectEqual(@as(u32, 0), (try p.alloc(1)).start.raw());
 }
 
+test "RunPool refusing an alloc or a realloc leaves the pool as it was, however often" {
+    var items: [16 * @sizeOf(u32)]u8 align(@alignOf(u32)) = undefined;
+    // Nodes for a hundred-odd: many times what sixteen items' spans need.
+    var p: Runs = .init(Region.fixed(&items), try reserved(64 << 10));
+    defer p.deinit();
+    const a = try p.alloc(8);
+    const b = try p.alloc(4);
+    _ = try p.alloc(4);
+    for (0..4096) |_| {
+        try t.expectError(error.LimitExceeded, p.alloc(17));
+        try t.expectError(error.LimitExceeded, p.realloc(a, 17));
+    }
+    try t.expectEqual(@as(usize, 16), p.used());
+    p.free(b);
+    const again = try p.alloc(4);
+    try t.expectEqual(b.start, again.start);
+    try t.expectEqual(@as(u32, 3), p.aegis_runs);
+}
+
 test "RunPool keeps thousands of free spans in its tree and gives them all back" {
     var p = try runs();
     defer p.deinit();
