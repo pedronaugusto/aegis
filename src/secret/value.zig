@@ -11,8 +11,8 @@ pub const Choice = packed struct(u1) {
     aegis_bit: u1,
     pub const FromBitError = error{InvalidBit};
     /// Whether this build is one whose lowering of these kernels `zig build check-choices`
-    /// inspects: Zig 0.17.0's LLVM backend, a listed target and CPU model with that model's
-    /// own features, and side-channel mitigations on. Other builds run the same source,
+    /// inspects: the LLVM backend of Zig 0.17.0 or 0.17.1, a listed target and CPU model with
+    /// that model's own features, and side-channel mitigations on. Other builds run the same source,
     /// without that evidence; a caller that requires it asserts this at compile time.
     pub const audited: bool = auditedBuild();
     /// The imported bit is PUBLIC; invalid values are rejected in every mode.
@@ -121,8 +121,14 @@ inline fn partialOverlap(comptime N: usize, out: *[N]u8, source: *const [N]u8) b
     // Ordered subtraction avoids address-end overflow, even at the top of usize.
     return if (d > s) d - s < N else s - d < N;
 }
+/// The Zig releases `zig build check-choices` inspected, each with its own compiles. A release joins
+/// the list once check-choices has passed on it and ci/workflow.json runs the check with it.
+const audited_zigs = [_][]const u8{ "0.17.0", "0.17.1" };
+
 fn auditedBuild() bool {
-    if (builtin.zig_version.major != 0 or builtin.zig_version.minor != 17 or builtin.zig_version.patch != 0 or builtin.zig_version.pre != null) return false;
+    for (audited_zigs) |zig| {
+        if (std.mem.eql(u8, builtin.zig_version_string, zig)) break;
+    } else return false;
     if (builtin.zig_backend != .stage2_llvm) return false;
     if (std.options.side_channels_mitigations == .none) return false;
     @setEvalBranchQuota(100_000);
@@ -132,12 +138,15 @@ fn auditedBuild() bool {
         const os = query.os_tag.?;
         if (builtin.target.cpu.arch != arch or builtin.target.os.tag != os) continue;
         if (query.abi) |abi| if (builtin.target.abi != abi) continue;
-        const cpu = switch (query.cpu_model) {
+        var cpu = switch (query.cpu_model) {
             .baseline => std.Target.Cpu.baseline(arch, builtin.target.os),
             .explicit => |model| model.toCpu(arch),
             // unreachable: a listed CPU is "baseline" or a model name.
             else => unreachable,
         };
+        // Zig 0.17.1 compiles for every Apple model without `fuse_aes`, whatever `-mcpu` says
+        // (std.zig.system, Zig issue 37215); 0.17.0 keeps it.
+        if (builtin.zig_version.patch != 0 and arch == .aarch64 and os == .macos) cpu.features.removeFeature(@backingInt(std.Target.aarch64.Feature.fuse_aes));
         if (std.mem.eql(u8, builtin.target.cpu.model.name, cpu.model.name) and builtin.target.cpu.features.eql(cpu.features)) return true;
     }
     return false;

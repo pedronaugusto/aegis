@@ -1,6 +1,7 @@
 //! The builds `zig build check-choices` inspects: a target and a CPU model, each compiled
-//! with Zig 0.17.0's LLVM backend in every optimize mode and side-channel mitigation level.
-//! `Choice.audited` is true for a build that is one of them. Pure data: no imports.
+//! with the LLVM backends of Zig 0.17.0 and 0.17.1 in every optimize mode and side-channel
+//! mitigation level. `Choice.audited` is true for a build that is one of them. Pure data: no
+//! imports.
 
 pub const Profile = struct {
     /// The target triple as `-target` takes it.

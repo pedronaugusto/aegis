@@ -13,6 +13,12 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
   a program to (`handle.SlotPool`, `handle.RunPool`, `handle.DenseSlotMap`, `handle.SecondaryMap`) against the std
   one it replaces, as a churn over 4096 live entries.
 
+### Changed
+
+- `secret.Choice.audited` is true under Zig 0.17.1 too, on the same profiles: it was false there on every target,
+  though the kernels compiled and ran the same. `zig build check-choices` has inspected 0.17.1's lowering of all of
+  them, and hosted CI runs it with 0.17.0 on every landing and with 0.17.1 every night.
+
 ## [0.5.2] - 2026-12-20
 
 ### Changed
