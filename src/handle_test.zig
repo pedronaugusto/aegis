@@ -635,6 +635,33 @@ fn claim(owner: *std.ArrayList(u32), run: Runs.Run, id: u32) !void {
     }
 }
 
+test "RunPool finds a span moved up to where a later leaf's first span was" {
+    var p = try runs();
+    defer p.deinit();
+    // A one-item run and a three-item run, sixty times. The short ones freed in order make sixty
+    // spans in two leaves: from 0 to 80 and from 84 to 236, the second's key 84.
+    var ones: [60]Runs.Run = undefined;
+    var threes: [60]Runs.Run = undefined;
+    for (&ones, &threes, 0..) |*one, *three, i| {
+        one.* = try p.alloc(1);
+        three.* = try p.alloc(3);
+        @memset(p.slice(three.*), @intCast(i));
+    }
+    for (ones) |one| p.free(one);
+    // The run at 81 grows over the span at 84, the second leaf's first, which goes.
+    var run = try p.realloc(threes[20], 4);
+    try t.expectEqual(@as(u32, 81), run.start.raw());
+    // Back at one item it frees [82, 85): a span of the first leaf, its start below 84.
+    run = try p.realloc(run, 1);
+    // At three it moves that span's start up to 84, the second leaf's key.
+    run = try p.realloc(run, 3);
+    try t.expectEqual(@as(u32, 81), run.start.raw());
+    // Freed, it joins the spans either side, [80, 81) and [84, 85), so five items fit at 80.
+    p.free(run);
+    try t.expectEqual(@as(u32, 80), (try p.alloc(5)).start.raw());
+    for (threes, 0..) |three, i| if (i != 20) for (p.slice(three)) |item| try t.expectEqual(@as(u32, @intCast(i)), item);
+}
+
 test "RunPool generated traces of allocs, reallocs, frees and recycles agree with a model" {
     try shake.check(t.allocator, {}, runTrace, .{ .cases = 512, .seed = 0x2b9 });
 }

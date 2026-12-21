@@ -4,6 +4,12 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 
 ## [Unreleased]
 
+### Added
+
+- A named test for the free span `handle.RunPool` lost before 0.5.1, in a few steps where the churn properties
+  took thousands: a run grown over a later leaf's first span, shrunk and grown again moves the span's start up to
+  that leaf's key, and without the key moved with it the next free stopped with "run pool tree lost a free span".
+
 ## [0.5.2] - 2026-12-20
 
 ### Changed
