@@ -58,35 +58,30 @@ pub fn waitMutex(self: *Condition, io: Io, owner_mutex: *Io.Mutex, timeout: Io.T
     self.aegis_mutex.unlock(io);
     // Deregistration and reacquisition are explicit parts of this blocking call.
     // The registry lock keeps signal/broadcast from referencing a departed stack frame.
-    var canceled = false;
+    var woken = false;
     defer {
         self.aegis_mutex.lockUncancelable(io);
         var link = &self.aegis_first;
         while (link.* != &waiter) link = &link.*.?.aegis_next;
         link.* = waiter.aegis_next;
         self.aegis_count -= 1;
-        if (canceled and waiter.aegis_notified.load(.acquire) != 0) self.notifyOne(io);
+        // A wait that ends in an error does not use a signal sent to it: another waiter takes it.
+        if (!woken and waiter.aegis_notified.load(.acquire) != 0) self.notifyOne(io);
         self.aegis_mutex.unlock(io);
         owner_mutex.lockUncancelable(io);
     }
     while (true) {
         // A pending cancellation wins over a signal even before the first park.
-        io.checkCancel() catch {
-            canceled = true;
-            return error.Canceled;
-        };
-        io.futexWaitTimeout(u32, &waiter.aegis_notified.raw, 0, deadline) catch {
-            canceled = true;
-            return error.Canceled;
-        };
+        try io.checkCancel();
+        try io.futexWaitTimeout(u32, &waiter.aegis_notified.raw, 0, deadline);
         // Some host Io backends return normally when signal races cancellation.
         // Accept the wake only after checking pending cancellation; forwarding in
         // deregistration preserves the signal for an eligible surviving waiter.
-        io.checkCancel() catch {
-            canceled = true;
-            return error.Canceled;
-        };
-        if (waiter.aegis_notified.load(.acquire) != 0) return;
+        try io.checkCancel();
+        if (waiter.aegis_notified.load(.acquire) != 0) {
+            woken = true;
+            return;
+        }
         switch (deadline) {
             .none => {},
             .deadline => |d| if (d.untilNow(io).raw.nanoseconds >= 0) return error.Timeout,

@@ -19,6 +19,10 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
   though the kernels compiled and ran the same. `zig build check-choices` has inspected 0.17.1's lowering of all of
   them, and hosted CI runs it with 0.17.0 on every landing and with 0.17.1 every night.
 
+### Fixed
+
+- A `Condition` wait that ends in `Timeout` forwards a signal that reached it as its deadline passed to another waiter, as a canceled wait does, so a signal always wakes a waiter that can use it.
+
 ## [0.5.2] - 2026-12-20
 
 ### Changed

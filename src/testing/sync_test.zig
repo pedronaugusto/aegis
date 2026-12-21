@@ -187,6 +187,17 @@ test "A6 condition accepts pending cancellation after a normally returned signal
     try t.expect(owner.tryAcquire() == null);
 }
 
+/// Signals as a wait reads the clock against its deadline: after it last looked for a signal, before it deregisters.
+const DeadlineSignal = struct {
+    condition: *a.Condition,
+    const L = shake.Layer(DeadlineSignal, .{ .now = now });
+    fn now(userdata: ?*anyopaque, clock: Io.Clock) Io.Timestamp {
+        const layer = L.of(userdata);
+        layer.state.condition.signal(layer.base);
+        return .now(layer.base, clock);
+    }
+};
+
 const ForwardedSignal = struct {
     owner: a.BlockingGuarded(u32) = .init(3),
     changed: a.Condition = .initLimit(2),
@@ -209,6 +220,18 @@ const ForwardedSignal = struct {
         try survivor_task.await(io);
         try t.expectEqual(@as(usize, 0), self.changed.aegis_count);
     }
+    fn expire(self: *ForwardedSignal, io: Io) !void {
+        var survivor_task = try io.concurrent(survivor, .{ self, io });
+        try self.started.wait(io);
+        // Registered after the survivor, so the signal reaches this wait first.
+        var held = try self.owner.acquire(io);
+        const passed: Io.Timeout = .{ .deadline = .now(io, .awake) };
+        var layer = DeadlineSignal.L.init(io, .{ .condition = &self.changed });
+        try t.expectError(error.Timeout, held.wait(&self.changed, layer.io(), passed));
+        held.deinit(io);
+        try survivor_task.await(io);
+        try t.expectEqual(@as(usize, 0), self.changed.aegis_count);
+    }
 };
 test "A6 condition canceled notified waiter forwards the signal to a survivor" {
     for (0..8) |seed| {
@@ -216,6 +239,14 @@ test "A6 condition canceled notified waiter forwards the signal to a survivor" {
         defer sim.deinit();
         var state: ForwardedSignal = .{};
         try t.expectEqual(shake.Sim.Outcome.finished, sim.run(ForwardedSignal.main, .{ &state, sim.io() }));
+    }
+}
+test "A6 condition waiter notified as its deadline passes forwards the signal to a survivor" {
+    for (0..8) |seed| {
+        const sim = try shake.Sim.init(t.allocator, .{ .executor = .threads, .seed = seed, .yield_per_million = 200000 });
+        defer sim.deinit();
+        var state: ForwardedSignal = .{};
+        try t.expectEqual(shake.Sim.Outcome.finished, sim.run(ForwardedSignal.expire, .{ &state, sim.io() }));
     }
 }
 
