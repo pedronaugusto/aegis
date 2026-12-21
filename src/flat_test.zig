@@ -134,6 +134,37 @@ test "Flat builder streams the same bytes write lays out" {
     try t.expectEqualSlices(u8, expected, image.finish());
 }
 
+/// `T` streamed by `stream` into an image of its own: the bytes `write` lays `value` out as, and
+/// verified.
+fn streamed(comptime T: type, value: T, comptime stream: fn (*flat.Flat(T).Builder) anyerror!void) !void {
+    var buffer: [64]u8 align(flat.alignment) = undefined;
+    const expected = try written(T, value, &buffer);
+    var region = try Region.reserve(.init(1 << 16));
+    defer region.deinit();
+    var tail = try region.tail(u8);
+    var image = try flat.Image.init(&tail, .init(4));
+    var root = try flat.Flat(T).builder(&image);
+    try stream(&root);
+    root.end();
+    try t.expectEqualSlices(u8, expected, image.finish());
+    _ = try flat.Flat(T).verify(.init(image.finish()), limits);
+}
+
+test "Flat builder's empty slice ends where write ends it, whatever its elements' alignment" {
+    inline for (.{ u8, u32, u64, u128, struct { at: i64, on: bool } }) |E| {
+        const List = struct { words: []const E };
+        try streamed(List, .{ .words = &.{} }, struct {
+            fn stream(root: *flat.Flat(List).Builder) anyerror!void {
+                var words = try root.begin(.words);
+                words.end();
+            }
+        }.stream);
+        try streamed([]const E, &.{}, struct {
+            fn stream(_: *flat.Flat([]const E).Builder) anyerror!void {}
+        }.stream);
+    }
+}
+
 test "Flat refuses what has no stated layout" {
     var buffer: [64]u8 align(flat.alignment) = undefined;
     const Pair = struct { a: u32, s: []const u8 };

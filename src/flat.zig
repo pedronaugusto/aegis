@@ -214,7 +214,9 @@ pub fn Flat(comptime T: type) type {
                     else => @compileError("Flat streams a struct or a slice; write anything else whole: " ++ @typeName(T)),
                 }
                 if (image.depth.exceeds(image.open)) return error.LimitExceeded;
-                const at = try image.grow(align_to, headSize(T));
+                // A slice reaches to where its elements start, so an empty one ends as `write` ends it.
+                const fixed = if (@typeInfo(T) == .pointer) elementsOffset(T) else headSize(T);
+                const at = try image.grow(align_to, fixed);
                 image.open += 1;
                 return .{ .image = image, .at = at, .depth = image.open };
             }
