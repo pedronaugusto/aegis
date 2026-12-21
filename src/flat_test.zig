@@ -6,7 +6,9 @@ const Region = aegis.Region;
 const t = std.testing;
 
 const Kind = enum(u8) { leaf, branch };
-const Shape = union(enum) { none, circle: f32, path: []const [2]i16, label: []const u8 };
+/// Tags with values of their own, as a wire format numbers them: sparse, and not in field order.
+const ShapeTag = enum(u8) { none = 2, circle = 0, path = 9, label = 1 };
+const Shape = union(ShapeTag) { none, circle: f32, path: []const [2]i16, label: []const u8 };
 const Ref = struct { id: u32, path: []const u8 };
 const Node = struct {
     id: u32,
@@ -83,6 +85,25 @@ test "Flat image bytes are fixed: little-endian, offsets forward from their own 
     // a at 0; s's offset at 4 (to 16); o's presence at 8 and value at 12; the head ends at 16,
     // then s's count and bytes.
     try t.expectEqualSlices(u8, &.{ 2, 1, 0, 0, 12, 0, 0, 0, 1, 0, 0, 0, 7, 0, 0, 0, 2, 0, 0, 0, 'h', 'i' }, image);
+}
+
+test "Flat checks and reads a union's variant by its tag's name, whatever the tag's value" {
+    // The values swap the two variants' positions.
+    const Tag = enum(u8) { text = 1, id = 0 };
+    const Message = union(Tag) { text: []const u8, id: u32 };
+    const F = flat.Flat(Message);
+    // `text`, its offset past the image: as an `id` any four bytes would do.
+    const past: [8]u8 align(flat.alignment) = .{ 1, 0, 0, 0, 0xfc, 0xff, 0xff, 0xff };
+    try t.expectError(error.Truncated, F.verify(.init(&past), limits));
+
+    var buffer: [64]u8 align(flat.alignment) = undefined;
+    const text = try written(Message, .{ .text = "hi" }, &buffer);
+    try t.expectEqualSlices(u8, &.{ 1, 0, 0, 0, 4, 0, 0, 0, 2, 0, 0, 0, 'h', 'i' }, text);
+    try t.expectEqualStrings("hi", (try F.verify(.init(text), limits)).get(.text));
+    const id = try written(Message, .{ .id = 7 }, &buffer);
+    const v = try F.verify(.init(id), limits);
+    try t.expectEqual(@as(u32, 7), v.get(.id));
+    try t.expectEqual(Message{ .id = 7 }, try v.materialize(t.allocator));
 }
 
 test "Flat builder streams the same bytes write lays out" {

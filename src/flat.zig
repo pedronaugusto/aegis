@@ -560,11 +560,11 @@ fn writePayload(comptime F: type, value: F, out: ?[]u8, at: Pos) Pos {
             for (value, 0..) |item, i| cursor = writeInline(a.child, item, out, at + i * inlineSize(a.child), cursor);
             return cursor;
         },
-        .@"union" => |u| {
+        .@"union" => {
             _ = writeInline(std.meta.Tag(F), value, out, at, 0);
             switch (value) {
                 inline else => |variant, t| {
-                    const V = u.field_types[@backingInt(t)];
+                    const V = @FieldType(F, @tagName(t));
                     const v_at = at + variantOffset(F, V);
                     return writeInline(V, variant, out, v_at, add(v_at, inlineSize(V)));
                 },
@@ -660,11 +660,11 @@ fn materializePayload(comptime F: type, at: image_bytes.At, gpa: std.mem.Allocat
             for (&out, 0..) |*item, i| item.* = try materializeInline(a.child, image_bytes.past(at, i * inlineSize(a.child)), gpa);
             return out;
         },
-        .@"union" => |u| {
+        .@"union" => {
             const t = readInline(std.meta.Tag(F), at);
             switch (t) {
                 inline else => |known| {
-                    const V = u.field_types[@backingInt(known)];
+                    const V = @FieldType(F, @tagName(known));
                     return @unionInit(F, @tagName(known), try materializeInline(V, image_bytes.past(at, variantOffset(F, V)), gpa));
                 },
             }
@@ -742,13 +742,13 @@ const Checker = struct {
                 try c.count(n);
                 if (!plain(p.child)) for (0..n) |i| try c.inlinePart(p.child, first + i * stride, depth);
             },
-            .@"union" => |u| {
+            .@"union" => {
                 const Tag = std.meta.Tag(F);
                 try c.inlinePart(Tag, at, depth);
                 const t = readInline(Tag, c.bytes[at..].ptr);
                 switch (t) {
                     inline else => |known| {
-                        const V = u.field_types[@backingInt(known)];
+                        const V = @FieldType(F, @tagName(known));
                         try c.room(at + variantOffset(F, V), inlineSize(V));
                         try c.inlinePart(V, at + variantOffset(F, V), depth);
                     },
