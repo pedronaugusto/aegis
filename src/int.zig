@@ -109,10 +109,13 @@ pub fn Checked(comptime Repr: type) type {
             return init(@rem(self.value, rhs));
         }
         /// `amount` is a shift the representation has, by its type, as Zig's own `<<` takes it: one
-        /// read from input is narrowed first (`int.cast(std.math.Log2Int(Repr), n)`).
+        /// read from input is narrowed first (`int.cast(std.math.Log2Int(Repr), n)`). Where the
+        /// width is not a power of two that type also holds amounts past it, up to 31 for a `u24`:
+        /// they shift as any other, the exact result checked.
         pub inline fn shl(self: Self, amount: std.math.Log2Int(Repr)) ShlError!Self {
             const shift = amount;
-            const wide = @Int(@typeInfo(Repr).int.signedness, @bitSizeOf(Repr) * 2);
+            // The value's bits and the greatest amount's, so no bit is shifted out before the check.
+            const wide = @Int(@typeInfo(Repr).int.signedness, @bitSizeOf(Repr) + (1 << @bitSizeOf(std.math.Log2Int(Repr))));
             const result = @as(wide, self.value) << shift;
             if (result > std.math.maxInt(Repr)) return error.Overflow;
             if (result < std.math.minInt(Repr)) return error.Underflow;

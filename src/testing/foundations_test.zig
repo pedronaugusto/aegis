@@ -486,7 +486,8 @@ test "A3 one-bit arithmetic" {
 }
 
 test "A3 shifts encodings and side effects" {
-    inline for (.{ u8, i8 }) |R| {
+    // Each takes a u3 amount, so for the narrower widths the loop goes past the width too.
+    inline for (.{ u8, i8, u5, i5, u6, i6, u7, i7 }) |R| {
         var a: i32 = std.math.minInt(R);
         while (a <= std.math.maxInt(R)) : (a += 1) {
             const x: R = @intCast(a); // safe: loop traverses R's domain
@@ -505,6 +506,11 @@ test "A3 shifts encodings and side effects" {
             }
         }
     }
+    const Wide = aegis.int.Checked(u24);
+    try t.expectError(error.Overflow, Wide.init(0x20000).shl(31));
+    try t.expectEqual(@as(u24, 0), (try Wide.init(0).shl(31)).raw());
+    try t.expectEqual(@as(u24, std.math.maxInt(u24)), aegis.int.Saturating(u24).init(0x20000).shl(31).raw());
+    try t.expectError(error.Underflow, aegis.int.Checked(i24).init(-1).shl(31));
     const D = aegis.units.Duration(.second, i16);
     const d = D.fromRaw(-258);
     try t.expectEqual(@as(i16, -258), D.decode(d.encode(.big), .big).raw());
