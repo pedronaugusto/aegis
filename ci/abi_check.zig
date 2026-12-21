@@ -1,6 +1,7 @@
 //! Deterministic raw-prototype ABI parity on every configured cross target.
 const std = @import("std");
 const builtin = @import("builtin");
+const side_by_side = @import("side_by_side.zig");
 pub fn main(init: std.process.Init) !void {
     var buffer: [4096]u8 = undefined;
     var out = std.Io.File.stderr().writerStreaming(init.io, &buffer);
@@ -28,13 +29,22 @@ fn check(init: std.process.Init, out: *std.Io.Writer) !void {
         for (targets) |target| covered = covered or std.mem.eql(u8, configured, target);
         if (!covered) return error.ConfiguredAbiTargetMissing;
     }
-    for (targets) |target| {
+    // Each target's three compiles, side by side across the targets; each is then checked in the
+    // order below, as when they ran one after another.
+    var argvs: [targets.len * 3][]const []const u8 = undefined;
+    for (targets, 0..) |target, t| {
         const stem = try a.print(".zig-cache/abi/{s}", .{target});
-        try run(init, &.{ args[1], "build-obj", "-OReleaseFast", "-fllvm", "-fstrip", "-target", target, "--dep", "aegis", "-Mroot=ci/abi.zig", source, try a.print("-femit-bin={s}.o", .{stem}), try a.print("-femit-llvm-ir={s}.ll", .{stem}) });
-        try run(init, &.{ args[1], "build-obj", "-OReleaseFast", "-fllvm", "-fstrip", "-target", target, "ci/abi_raw.zig", try a.print("-femit-bin={s}-raw.o", .{stem}) });
+        argvs[t * 3] = try a.dupe([]const u8, &.{ args[1], "build-obj", "-OReleaseFast", "-fllvm", "-fstrip", "-target", target, "--dep", "aegis", "-Mroot=ci/abi.zig", source, try a.print("-femit-bin={s}.o", .{stem}), try a.print("-femit-llvm-ir={s}.ll", .{stem}) });
+        argvs[t * 3 + 1] = try a.dupe([]const u8, &.{ args[1], "build-obj", "-OReleaseFast", "-fllvm", "-fstrip", "-target", target, "ci/abi_raw.zig", try a.print("-femit-bin={s}-raw.o", .{stem}) });
         // Preserve the raw-Zig regression and also compile genuinely foreign C
         // prototypes on every ABI profile, including 32-bit x86 and wasm.
-        try run(init, &.{ args[1], "cc", "-target", target, "-O2", "-ffreestanding", "-fno-stack-protector", "-c", "ci/abi_raw.c", "-o", try a.print("{s}-c.o", .{stem}) });
+        argvs[t * 3 + 2] = try a.dupe([]const u8, &.{ args[1], "cc", "-target", target, "-O2", "-ffreestanding", "-fno-stack-protector", "-c", "ci/abi_raw.c", "-o", try a.print("{s}-c.o", .{stem}) });
+    }
+    var results: [argvs.len]side_by_side.Result = undefined;
+    try side_by_side.runAll(init.io, init.gpa, init.environ_map, &argvs, .{ .stderr = .limited(16384) }, &results);
+    for (targets, 0..) |target, t| {
+        const stem = try a.print(".zig-cache/abi/{s}", .{target});
+        for (results[t * 3 ..][0..3]) |result| try ran(init, result);
         const ir = try dir.readFileAlloc(init.io, try a.print("{s}.ll", .{stem}), a, .limited(16 * 1024 * 1024));
         var lines = std.mem.splitScalar(u8, ir, '\n');
         var count: usize = 0;
@@ -72,7 +82,12 @@ fn check(init: std.process.Init, out: *std.Io.Writer) !void {
     if (total_mismatches != 0) return error.RawIntegerAbiMismatch;
 }
 fn run(init: std.process.Init, argv: []const []const u8) !void {
-    const result = try std.process.run(init.gpa, init.io, .{ .argv = argv, .stderr_limit = .limited(16384) });
+    return ran(init, std.process.run(init.gpa, init.io, .{ .argv = argv, .stderr_limit = .limited(16384) }));
+}
+
+/// Checks a command's run: its standard error is shown and the check fails unless it exited 0.
+fn ran(init: std.process.Init, outcome: side_by_side.Result) !void {
+    const result = try outcome;
     defer init.gpa.free(result.stdout);
     defer init.gpa.free(result.stderr);
     if (result.term != .exited or result.term.exited != 0) {

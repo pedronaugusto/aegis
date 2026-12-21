@@ -2,6 +2,7 @@
 //! Each case is a whole program, written to the cache and compiled there: it
 //! must never compile, so it is no source of the package.
 const std = @import("std");
+const side_by_side = @import("side_by_side.zig");
 
 const Case = struct { name: []const u8, source: []const u8, message: []const u8 };
 
@@ -343,10 +344,17 @@ pub fn main(init: std.process.Init) !void {
     if (args.len != 2) return error.ZigExecutableRequired;
     const dir = std.Io.Dir.cwd();
     try dir.createDirPath(init.io, ".zig-cache/negative/cases");
-    for (cases) |case| {
+    // Every case compiles side by side; each is then checked in the order below.
+    var argvs: [cases.len][]const []const u8 = undefined;
+    for (cases, &argvs) |case, *argv| {
         const path = try a.print(".zig-cache/negative/cases/{s}.zig", .{case.name});
         try dir.writeFile(init.io, .{ .sub_path = path, .data = try a.print("{s}\n", .{case.source}) });
-        const result = try std.process.run(init.gpa, init.io, .{ .argv = &.{ args[1], "build-obj", "--dep", "aegis", try a.print("-Mroot={s}", .{path}), "-Maegis=src/root.zig", "-fno-emit-bin", "--cache-dir", ".zig-cache/negative", "--global-cache-dir", ".zig-cache/global" }, .stdout_limit = .limited(4096), .stderr_limit = .limited(16384) });
+        argv.* = try a.dupe([]const u8, &.{ args[1], "build-obj", "--dep", "aegis", try a.print("-Mroot={s}", .{path}), "-Maegis=src/root.zig", "-fno-emit-bin", "--cache-dir", ".zig-cache/negative", "--global-cache-dir", ".zig-cache/global" });
+    }
+    var results: [cases.len]side_by_side.Result = undefined;
+    try side_by_side.runAll(init.io, init.gpa, init.environ_map, &argvs, .{ .stdout = .limited(4096), .stderr = .limited(16384) }, &results);
+    for (cases, results) |case, outcome| {
+        const result = try outcome;
         defer init.gpa.free(result.stdout);
         defer init.gpa.free(result.stderr);
         if (result.term != .exited or result.term.exited == 0 or std.mem.find(u8, result.stderr, case.message) == null) {

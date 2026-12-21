@@ -1,14 +1,15 @@
 //! Typestate intended-reason compile rejections; the mode matrix is ci/modes.zig's. The build
 //! passes the Zig the rejections compile with; it compiles the portable profiles too.
 const std = @import("std");
+const side_by_side = @import("side_by_side.zig");
 
-const Run = struct { gpa: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, zig: []const u8 };
+const Run = struct { gpa: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, environ: *const std.process.Environ.Map, zig: []const u8 };
 
 pub fn main(init: std.process.Init) !void {
     const arena = init.arena.allocator();
     const args = try init.minimal.args.toSlice(arena);
     if (args.len != 2) return error.ZigExecutableRequired;
-    const run: Run = .{ .gpa = init.gpa, .arena = arena, .io = init.io, .zig = args[1] };
+    const run: Run = .{ .gpa = init.gpa, .arena = arena, .io = init.io, .environ = init.environ_map, .zig = args[1] };
     try rejections(run);
     var out = std.Io.File.stdout().writer(init.io, &.{});
     try out.interface.writeAll("A10: 19 compiler rejections passed\n");
@@ -54,11 +55,19 @@ fn rejections(run: Run) !void {
         .{ "const U = union(Link.State) { idle: u8, open: u16, closed }; var c = Link.Carrying(U).init(1); _ = try c.step(.dial, .{ .open = 2 }, {}, struct { fn f(_: u8, _: *U) void {} }.f);", "expected type" },
     };
     try std.Io.Dir.cwd().createDirPath(run.io, ".zig-cache/a10/negative");
+    const modes = [_][]const u8{ "ReleaseSafe", "ReleaseFast", "ReleaseSmall" };
+    // Every case compiles in each mode side by side; each is then checked in the order below.
+    var argvs: [cases.len * modes.len][]const []const u8 = undefined;
     inline for (cases, 0..) |case, i| {
         const path = try run.arena.print(".zig-cache/a10/negative/{d}.zig", .{i});
         try std.Io.Dir.cwd().writeFile(run.io, .{ .sub_path = path, .data = try run.arena.print("{s}    {s}\n}}\n", .{ prologue, case[0] }) });
-        for ([_][]const u8{ "ReleaseSafe", "ReleaseFast", "ReleaseSmall" }) |mode| {
-            const result = try std.process.run(run.gpa, run.io, .{ .argv = &.{ run.zig, "build-obj", try run.arena.print("-O{s}", .{mode}), "--dep", "aegis", try run.arena.print("-Mroot={s}", .{path}), "-Maegis=src/root.zig", "-fno-emit-bin" }, .stderr_limit = .limited(32768) });
+        for (modes, 0..) |mode, m| argvs[i * modes.len + m] = try run.arena.dupe([]const u8, &.{ run.zig, "build-obj", try run.arena.print("-O{s}", .{mode}), "--dep", "aegis", try run.arena.print("-Mroot={s}", .{path}), "-Maegis=src/root.zig", "-fno-emit-bin" });
+    }
+    var results: [argvs.len]side_by_side.Result = undefined;
+    try side_by_side.runAll(run.io, run.gpa, run.environ, &argvs, .{ .stderr = .limited(32768) }, &results);
+    inline for (cases, 0..) |case, i| {
+        for (modes, 0..) |mode, m| {
+            const result = try results[i * modes.len + m];
             defer run.gpa.free(result.stdout);
             defer run.gpa.free(result.stderr);
             if (result.term != .exited or result.term.exited == 0 or std.mem.find(u8, result.stderr, case[1]) == null) {

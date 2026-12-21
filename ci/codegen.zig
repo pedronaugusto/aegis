@@ -1,5 +1,6 @@
 //! Strict optimizer-equivalence gate: aliases or exact normalized instruction equality.
 const std = @import("std");
+const side_by_side = @import("side_by_side.zig");
 const owner_names = [_][]const u8{ "secret_s32", "transfer_s32", "secret_s48", "transfer_s48", "secret_material", "transfer_material", "cleanup", "cleanup_material", "budget", "job", "increment" };
 const numeric_names = [_][]const u8{ "numeric_add", "numeric_sub", "numeric_mul", "numeric_div", "numeric_rem", "numeric_shift", "numeric_saturating", "numeric_ranged", "numeric_cast", "numeric_identity", "numeric_counter", "numeric_count", "numeric_bits", "numeric_duration", "numeric_rounding", "numeric_instant", "numeric_invariant", "numeric_diagnostics", "numeric_encoding" };
 const bytes_names = [_][]const u8{ "bytes_dead", "bytes_cleanup", "bytes_resize", "bytes_reserve", "bytes_move", "bytes_adopt_dead", "bytes_replace" };
@@ -24,10 +25,20 @@ pub fn main(init: std.process.Init) !void {
     try std.Io.Dir.cwd().createDirPath(init.io, evidence_dir);
     const dir = std.Io.Dir.cwd();
     try dir.createDirPath(init.io, ".zig-cache/parity");
-    for ([_][]const u8{ "x86_64-linux-gnu", "aarch64-linux-gnu" }) |target| {
-        for ([_][]const u8{ "ReleaseFast", "ReleaseSafe" }) |mode| {
+    const targets = [_][]const u8{ "x86_64-linux-gnu", "aarch64-linux-gnu" };
+    const modes = [_][]const u8{ "ReleaseFast", "ReleaseSafe" };
+    // The four builds compile side by side; each is then read in the order below.
+    var argvs: [targets.len * modes.len][]const []const u8 = undefined;
+    for (targets, 0..) |target, t| for (modes, 0..) |mode, m| {
+        const stem = try a.print(".zig-cache/parity/{s}-{s}", .{ target, mode });
+        argvs[t * modes.len + m] = try a.dupe([]const u8, &.{ args[1], "build-obj", try a.print("-O{s}", .{mode}), "-target", target, "-mcpu=baseline", "-fllvm", "-fstrip", "--dep", "aegis", "--dep", "material", "-Mroot=ci/parity.zig", "-Maegis=src/root.zig", "-Mmaterial=src/testing/Material.zig", try a.print("-femit-llvm-ir={s}.ll", .{stem}), try a.print("-femit-asm={s}.s", .{stem}), try a.print("-femit-bin={s}.o", .{stem}), "--cache-dir", ".zig-cache/parity/cache", "--global-cache-dir", ".zig-cache/global" });
+    };
+    var results: [argvs.len]side_by_side.Result = undefined;
+    try side_by_side.runAll(init.io, init.gpa, init.environ_map, &argvs, .{ .stdout = .limited(4096), .stderr = .limited(16384) }, &results);
+    for (targets, 0..) |target, t| {
+        for (modes, 0..) |mode, m| {
             const stem = try a.print(".zig-cache/parity/{s}-{s}", .{ target, mode });
-            const result = try std.process.run(init.gpa, init.io, .{ .argv = &.{ args[1], "build-obj", try a.print("-O{s}", .{mode}), "-target", target, "-mcpu=baseline", "-fllvm", "-fstrip", "--dep", "aegis", "--dep", "material", "-Mroot=ci/parity.zig", "-Maegis=src/root.zig", "-Mmaterial=src/testing/Material.zig", try a.print("-femit-llvm-ir={s}.ll", .{stem}), try a.print("-femit-asm={s}.s", .{stem}), try a.print("-femit-bin={s}.o", .{stem}), "--cache-dir", ".zig-cache/parity/cache", "--global-cache-dir", ".zig-cache/global" }, .stdout_limit = .limited(4096), .stderr_limit = .limited(16384) });
+            const result = try results[t * modes.len + m];
             defer init.gpa.free(result.stdout);
             defer init.gpa.free(result.stderr);
             if (result.term != .exited or result.term.exited != 0) {
@@ -324,10 +335,34 @@ fn callee(a: std.mem.Allocator, text: []const u8, token: []const u8) !?[]const u
     const symbol = if (std.mem.endsWith(u8, token, "@PLT")) token[0 .. token.len - 4] else token;
     const name = if (std.mem.startsWith(u8, symbol, ".L")) symbol[2..] else symbol;
     if (name.len == 0 or !(std.ascii.isAlphabetic(name[0]) or name[0] == '_')) return null;
-    for ([_][]const u8{ "@function", "%function" }) |kind| {
-        if (std.mem.find(u8, text, try a.print(".type\t{s},{s}\n", .{ symbol, kind })) != null) return name;
+    return if (try isFunction(a, text, symbol)) name else null;
+}
+
+/// The function symbols one assembly text declares, found once per text: every operand of every
+/// compared body is looked up here, and a search of the whole text for each was the check's time.
+var functions: std.StringHashMapUnmanaged(void) = .empty;
+var functions_of: ?[*]const u8 = null;
+
+/// Whether the text has a line ending `.type\t<symbol>,@function` or `,%function`.
+fn isFunction(a: std.mem.Allocator, text: []const u8, symbol: []const u8) !bool {
+    if (functions_of != text.ptr) {
+        functions = .empty;
+        functions_of = text.ptr;
+        var lines = std.mem.splitScalar(u8, text, '\n');
+        while (lines.next()) |line| {
+            // Only a line the newline ends counts, as the `.type` line must be a whole one.
+            if (lines.index == null) break;
+            const kind_len = ",@function".len;
+            if (line.len < kind_len or !(std.mem.endsWith(u8, line, ",@function") or std.mem.endsWith(u8, line, ",%function"))) continue;
+            var from: usize = 0;
+            while (std.mem.findPos(u8, line, from, ".type\t")) |at| : (from = at + 1) {
+                const begin = at + ".type\t".len;
+                if (begin > line.len - kind_len) break;
+                try functions.put(a, line[begin .. line.len - kind_len], {});
+            }
+        }
     }
-    return null;
+    return functions.contains(symbol);
 }
 
 // The compiler emits little-endian ELF64 for the two fixed Linux target fixtures.

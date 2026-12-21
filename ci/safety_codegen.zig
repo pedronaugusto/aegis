@@ -1,6 +1,7 @@
 //! A8/A9 portable compilation and strict paired release instruction/layout gate.
 const std = @import("std");
 const emitted = @import("codegen.zig");
+const side_by_side = @import("side_by_side.zig");
 /// Every pair this check compares, by the name its exports are spelled from.
 pub const names = [_][]const u8{ "handle_get", "handle_insert", "handle_remove", "handle_index", "input_parse", "context_push", "input_diagnostics", "dense_sum" };
 pub fn main(init: std.process.Init) !void {
@@ -11,16 +12,25 @@ pub fn main(init: std.process.Init) !void {
     const dir = std.Io.Dir.cwd();
     try dir.createDirPath(init.io, ".zig-cache/a8-a9");
     try dir.createDirPath(init.io, args[2]);
-    for ([_][]const u8{ "x86_64-linux-gnu", "aarch64-linux-gnu", "x86_64-linux-musl", "x86_64-windows-gnu", "aarch64-windows-gnu", "x86_64-macos", "aarch64-macos", "x86-linux-gnu", "wasm32-freestanding", "aarch64-freestanding" }) |target| {
-        for ([_][]const u8{ "Debug", "ReleaseSafe", "ReleaseFast", "ReleaseSmall" }) |mode| {
+    const targets = [_][]const u8{ "x86_64-linux-gnu", "aarch64-linux-gnu", "x86_64-linux-musl", "x86_64-windows-gnu", "aarch64-windows-gnu", "x86_64-macos", "aarch64-macos", "x86-linux-gnu", "wasm32-freestanding", "aarch64-freestanding" };
+    const modes = [_][]const u8{ "Debug", "ReleaseSafe", "ReleaseFast", "ReleaseSmall" };
+    // The forty builds compile side by side; each is then read in the order below.
+    var argvs: [targets.len * modes.len][]const []const u8 = undefined;
+    for (targets, 0..) |target, t| for (modes, 0..) |mode, m| {
+        const stem = try arena.print(".zig-cache/a8-a9/{s}-{s}", .{ target, mode });
+        var argv: std.ArrayList([]const u8) = .empty;
+        try argv.appendSlice(arena, &.{ args[1], "build-obj", try arena.print("-O{s}", .{mode}), "-target", target, "-mcpu=baseline", "-fllvm", "-fstrip", "--dep", "aegis", "-Mroot=ci/safety_parity.zig", "-Maegis=src/root.zig", try arena.print("-femit-bin={s}.o", .{stem}) });
+        if (paired(target, mode)) try argv.appendSlice(arena, &.{ try arena.print("-femit-llvm-ir={s}.ll", .{stem}), try arena.print("-femit-asm={s}.s", .{stem}) });
+        // A macOS program reaches the system through libSystem, as a region's commit does.
+        if (std.mem.endsWith(u8, target, "macos")) try argv.append(arena, "-lc");
+        argvs[t * modes.len + m] = argv.items;
+    };
+    var results: [argvs.len]side_by_side.Result = undefined;
+    try side_by_side.runAll(init.io, init.gpa, init.environ_map, &argvs, .{ .stderr = .limited(32768) }, &results);
+    for (targets, 0..) |target, t| {
+        for (modes, 0..) |mode, m| {
             const stem = try arena.print(".zig-cache/a8-a9/{s}-{s}", .{ target, mode });
-            const paired = std.mem.endsWith(u8, target, "linux-gnu") and (std.mem.startsWith(u8, target, "x86_64") or std.mem.startsWith(u8, target, "aarch64")) and (std.mem.eql(u8, mode, "ReleaseFast") or std.mem.eql(u8, mode, "ReleaseSmall"));
-            var argv: std.ArrayList([]const u8) = .empty;
-            try argv.appendSlice(arena, &.{ args[1], "build-obj", try arena.print("-O{s}", .{mode}), "-target", target, "-mcpu=baseline", "-fllvm", "-fstrip", "--dep", "aegis", "-Mroot=ci/safety_parity.zig", "-Maegis=src/root.zig", try arena.print("-femit-bin={s}.o", .{stem}) });
-            if (paired) try argv.appendSlice(arena, &.{ try arena.print("-femit-llvm-ir={s}.ll", .{stem}), try arena.print("-femit-asm={s}.s", .{stem}) });
-            // A macOS program reaches the system through libSystem, as a region's commit does.
-            if (std.mem.endsWith(u8, target, "macos")) try argv.append(arena, "-lc");
-            const result = try std.process.run(init.gpa, init.io, .{ .argv = argv.items, .stderr_limit = .limited(32768) });
+            const result = try results[t * modes.len + m];
             defer init.gpa.free(result.stdout);
             defer init.gpa.free(result.stderr);
             if (result.term != .exited or result.term.exited != 0) {
@@ -28,13 +38,19 @@ pub fn main(init: std.process.Init) !void {
                 try out.interface.writeAll(result.stderr);
                 return error.SafetyProfileCompilationFailed;
             }
-            if (paired) try compare(init, target, mode, stem, args[2]);
+            if (paired(target, mode)) try compare(init, target, mode, stem, args[2]);
         }
     }
     var out = std.Io.File.stdout().writer(init.io, &.{});
     try out.interface.writeAll("A8/A9: 40 profiles compiled; 32 Fast/Small layout/instruction pairs equal; retirement checked by the A8 tests\n");
     try out.interface.flush();
 }
+/// Whether the build at `target` and `mode` is one whose pairs are compared: Fast and Small on
+/// the two Linux GNU targets.
+fn paired(target: []const u8, mode: []const u8) bool {
+    return std.mem.endsWith(u8, target, "linux-gnu") and (std.mem.startsWith(u8, target, "x86_64") or std.mem.startsWith(u8, target, "aarch64")) and (std.mem.eql(u8, mode, "ReleaseFast") or std.mem.eql(u8, mode, "ReleaseSmall"));
+}
+
 fn compare(init: std.process.Init, target: []const u8, mode: []const u8, stem: []const u8, evidence_dir: []const u8) !void {
     const arena = init.arena.allocator();
     const dir = std.Io.Dir.cwd();
