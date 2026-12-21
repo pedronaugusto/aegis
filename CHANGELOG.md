@@ -26,6 +26,7 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 - `handle.RunPool` counts a run only once it holds its items, so a refused `alloc` or `realloc` leaves the pool as it was: retrying a size that does not fit takes no nodes, and a size that fits a free span is still served after any number of refusals.
 - `flat.Flat` finds a union's variant by its tag's name in every read, write and check, so a tag enum with values of its own (`enum(u8) { query = 1, answer = 2 }`) lays out, and `verify` checks each variant as the type `get` reads it as.
 - An empty slice streamed through `flat`'s builder takes the same bytes `write` gives it, so an image that ends in an empty list of 8- or 16-byte-aligned elements verifies.
+- A sentinel-terminated array read from a `flat` image, by `get` or `materialize`, holds its sentinel.
 
 ## [0.5.2] - 2026-12-20
 

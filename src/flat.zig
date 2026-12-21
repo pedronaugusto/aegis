@@ -615,6 +615,7 @@ fn readInline(comptime F: type, at: image_bytes.At) Read(F) {
         .array => |a| blk: {
             var out: F = undefined;
             for (&out, 0..) |*item, i| item.* = readInline(a.child, image_bytes.past(at, i * inlineSize(a.child)));
+            if (comptime a.sentinel()) |end| out[a.len] = end; // the type's, so the image holds none
             break :blk out;
         },
         .optional => |o| if (image_bytes.int(u8, at) == 0) null else readInline(o.child, image_bytes.past(at, std.mem.alignForward(usize, 1, inlineAlign(o.child)))),
@@ -660,6 +661,7 @@ fn materializePayload(comptime F: type, at: image_bytes.At, gpa: std.mem.Allocat
         .array => |a| {
             var out: F = undefined;
             for (&out, 0..) |*item, i| item.* = try materializeInline(a.child, image_bytes.past(at, i * inlineSize(a.child)), gpa);
+            if (comptime a.sentinel()) |end| out[a.len] = end; // the type's, so the image holds none
             return out;
         },
         .@"union" => {

@@ -106,6 +106,23 @@ test "Flat checks and reads a union's variant by its tag's name, whatever the ta
     try t.expectEqual(Message{ .id = 7 }, try v.materialize(t.allocator));
 }
 
+test "Flat reads a sentinel-terminated array with its sentinel" {
+    var buffer: [16]u8 align(flat.alignment) = undefined;
+    const Named = struct { name: [3:0]u8 };
+    const image = try written(Named, .{ .name = "abc".* }, &buffer);
+    try t.expectEqualStrings("abc", image);
+    const v = try flat.Flat(Named).verify(.init(image), limits);
+    // Read through a many-pointer: from memory, where an index of the array takes it from the type.
+    const name = v.get(.name);
+    try t.expectEqualSlices(u8, "abc\x00", @as([*]const u8, &name)[0..4]);
+    const made = try v.materialize(t.allocator);
+    try t.expectEqualSlices(u8, "abc\x00", @as([*]const u8, &made.name)[0..4]);
+    // An array laid out as the root itself.
+    const root = try flat.Flat([2:9]u16).verify(.init(try written([2:9]u16, .{ 1, 2 }, &buffer)), limits);
+    const pair = try root.materialize(t.allocator);
+    try t.expectEqualSlices(u16, &.{ 1, 2, 9 }, @as([*]const u16, &pair)[0..3]);
+}
+
 test "Flat builder streams the same bytes write lays out" {
     var buffer: [1024]u8 align(flat.alignment) = undefined;
     const expected = try written(Node, sample, &buffer);
