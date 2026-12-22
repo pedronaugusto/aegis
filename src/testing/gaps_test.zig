@@ -566,6 +566,73 @@ test "A3 std duration adapters match a wide oracle across units and roundings" {
     try shake.check(t.allocator, {}, adapterProperty, .{ .cases = 512, .seed = 0xa3a });
 }
 
+fn clampedProperty(_: void, case: *shake.Case) anyerror!void {
+    const U = a.units;
+    const nanos = shake.gen.int(case.source, i96);
+    const wide = @as(i256, nanos);
+    inline for (.{
+        .{ U.Duration(.nanosecond, u64), U.Instant(.awake, .nanosecond, u64), 1, u64 },
+        .{ U.Duration(.millisecond, i64), U.Instant(.awake, .millisecond, i64), 1_000_000, i64 },
+        .{ U.Duration(.second, u32), U.Instant(.real, .second, u32), 1_000_000_000, u32 },
+        .{ U.Duration(.nanosecond, i128), U.Instant(.boot, .nanosecond, i128), 1, i128 },
+        .{ U.Duration(.day, i16), U.Instant(.real, .day, i16), 86_400_000_000_000, i16 },
+    }) |row| {
+        const D, const T, const scale, const Repr = row;
+        inline for (.{ .down, .up }) |rounding| {
+            const floor = @divFloor(wide, scale);
+            const rounded = if (rounding == .up) floor + @intFromBool(@mod(wide, scale) != 0) else floor;
+            const expected = std.math.clamp(rounded, std.math.minInt(Repr), std.math.maxInt(Repr));
+            try t.expectEqual(expected, @as(i256, D.fromIoDurationClamped(.fromNanoseconds(nanos), rounding).raw()));
+            try t.expectEqual(expected, @as(i256, T.fromTimestampClamped(.fromNanoseconds(nanos), rounding).raw()));
+            try t.expectEqual(expected, @as(i256, U.Duration(.nanosecond, i96).fromRaw(nanos).convertClamped(D.scale, Repr, rounding).raw()));
+        }
+    }
+}
+
+test "A3 clamped conversions hold every value at the nearest end their type has, against a wide oracle" {
+    try shake.check(t.allocator, {}, clampedProperty, .{ .cases = 512, .seed = 0xa3c });
+    const U = a.units;
+    const Ns = U.Duration(.nanosecond, u64);
+    comptime std.debug.assert(@TypeOf(Ns.fromIoDurationClamped(.zero, .exact)) == Ns);
+    try t.expectEqual(@as(u64, std.math.maxInt(u64)), Ns.fromIoDurationClamped(.max, .exact).raw());
+    try t.expectEqual(@as(u64, 0), Ns.fromIoDurationClamped(.fromNanoseconds(-1), .exact).raw());
+    try t.expectEqual(@as(u64, 0), U.Instant(.awake, .nanosecond, u64).fromTimestampClamped(.fromNanoseconds(-1), .exact).raw());
+    // Toward a finer unit nothing rounds, and what does not fit is the end on its side.
+    const Days = U.Duration(.day, i64);
+    try t.expectEqual(@as(i64, std.math.maxInt(i64)), Days.fromRaw(std.math.maxInt(i64)).convertClamped(.nanosecond, i64, .exact).raw());
+    try t.expectEqual(@as(i64, std.math.minInt(i64)), Days.fromRaw(std.math.minInt(i64)).convertClamped(.nanosecond, i64, .exact).raw());
+    try t.expectEqual(@as(u32, 90_000), U.Duration(.second, u32).fromRaw(90).convertClamped(.millisecond, u32, .exact).raw());
+    try t.expect(Days.fromRaw(1).isPositive());
+    try t.expect(!Days.fromRaw(0).isPositive());
+    try t.expect(!Days.fromRaw(-1).isPositive());
+}
+
+/// `span` clamped, then added to now on each clock and made a deadline: an add that overflows stops the test.
+fn expectWaitable(span: Io.Duration) !void {
+    const clamped = a.units.clampSpan(span);
+    try t.expectEqual(std.math.clamp(span.nanoseconds, 0, std.math.maxInt(u64)), clamped.nanoseconds);
+    for ([_]Io.Clock{ .real, .awake, .boot }) |clock| {
+        const now = clock.now(t.io);
+        try t.expectEqual(clamped, now.durationTo(now.addDuration(clamped)));
+        const timeout = a.units.clampTimeout(.{ .duration = .{ .raw = span, .clock = clock } });
+        try t.expectEqual(clamped, timeout.duration.raw);
+        try t.expectEqual(clock, timeout.toDeadline(t.io).deadline.clock);
+    }
+}
+
+fn spanProperty(_: void, case: *shake.Case) anyerror!void {
+    try expectWaitable(.fromNanoseconds(shake.gen.int(case.source, i96)));
+}
+
+test "A3 every i96 span clamps, and now plus it does not overflow" {
+    try shake.check(t.allocator, {}, spanProperty, .{ .cases = 512, .seed = 0xa3d });
+    for ([_]i96{ std.math.minInt(i96), -1, 0, 1, std.math.maxInt(u64), std.math.maxInt(u64) + 1, std.math.maxInt(i96) }) |nanos| try expectWaitable(.fromNanoseconds(nanos));
+    // No wait and a point in time are the caller's as given.
+    try t.expect(a.units.clampTimeout(.none) == .none);
+    const past: Io.Timeout = .{ .deadline = .{ .raw = .fromNanoseconds(std.math.minInt(i96)), .clock = .real } };
+    try t.expectEqual(past, a.units.clampTimeout(past));
+}
+
 const Limit8 = a.bounded.Limit(u8);
 
 test "A7 Limit exceeds is the boolean form of check at and around the maximum" {

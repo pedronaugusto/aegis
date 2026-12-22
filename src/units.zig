@@ -166,6 +166,19 @@ inline fn scaledFor(comptime Target: type, comptime numerator: u64, comptime den
     };
 }
 
+/// `scaledFor` with a value past either end of `Target` held at that end. Total for every value: only an
+/// exact conversion by a fraction has no answer, and that is a compile error.
+inline fn clamped(comptime Target: type, comptime numerator: u64, comptime denominator: u64, comptime rounding: Rounding, value: anytype) Target {
+    comptime {
+        if (rounding == .exact and Ratio(numerator, denominator).d != 1) @compileError("a clamped conversion to a coarser unit rounds: pass .down or .up");
+    }
+    const converted = scaledFor(Target, numerator, denominator, rounding, value);
+    if (comptime ErrorOf(@TypeOf(converted)) == error{}) return converted;
+    return converted catch |err| switch (err) {
+        error.Overflow => @as(Target, if (value < 0) std.math.minInt(Target) else std.math.maxInt(Target)),
+    };
+}
+
 // Text: one grammar for every reader of a duration or a size, a command line, a configuration file or a log.
 
 /// What reading a unit's text fails with: text the grammar does not take (`Malformed`), a value the
@@ -639,6 +652,10 @@ pub fn Duration(comptime unit: Unit, comptime Repr: type) type {
         pub inline fn compare(self: Self, other: Self) std.math.Order {
             return std.math.order(@backingInt(self), @backingInt(other));
         }
+        /// Whether the span is longer than zero.
+        pub inline fn isPositive(self: Self) bool {
+            return @backingInt(self) > 0;
+        }
         pub inline fn add(self: Self, rhs: Self) AddError!Self {
             return fromRaw((try ints.Checked(Repr).init(@backingInt(self)).add(@backingInt(rhs))).raw());
         }
@@ -738,6 +755,12 @@ pub fn Duration(comptime unit: Unit, comptime Repr: type) type {
             if (comptime ErrorOf(Converted(Repr, Target, unit.nanoseconds(), target.nanoseconds(), rounding)) == error{}) return Duration(target, Target).fromRaw(converted);
             return Duration(target, Target).fromRaw(try converted);
         }
+        /// `convert` with a span the target cannot hold clamped to its nearest end, so a negative span is
+        /// zero in an unsigned one: no error, for any input. `.exact` only where the target's unit divides
+        /// this one; toward a coarser unit it is a compile error, since the conversion has to round.
+        pub inline fn convertClamped(self: Self, comptime target: Unit, comptime Target: type, comptime rounding: Rounding) Duration(target, Target) {
+            return Duration(target, Target).fromRaw(clamped(Target, unit.nanoseconds(), target.nanoseconds(), rounding, @backingInt(self)));
+        }
         /// `Malformed` for text that is no duration, `Overflow` for one this representation cannot hold,
         /// `Inexact` for one finer than `scale`.
         pub const ParseError = TextError;
@@ -818,6 +841,12 @@ pub fn Duration(comptime unit: Unit, comptime Repr: type) type {
             const converted = scaledFor(Repr, 1, unit.nanoseconds(), rounding, value.nanoseconds);
             if (comptime ErrorOf(Converted(i96, Repr, 1, unit.nanoseconds(), rounding)) == error{}) return fromRaw(converted);
             return fromRaw(try converted);
+        }
+        /// `fromIoDuration` with a span this type cannot hold clamped to its nearest end, so a negative span
+        /// is zero in an unsigned representation: no error, for any input. `.exact` only for a nanosecond
+        /// duration; for a coarser unit it is a compile error, since the conversion has to round.
+        pub inline fn fromIoDurationClamped(value: std.Io.Duration, comptime rounding: Rounding) Self {
+            return fromRaw(clamped(Repr, 1, unit.nanoseconds(), rounding, value.nanoseconds));
         }
         pub inline fn encode(self: Self, endian: std.lang.Endian) scalar.Bytes(Repr) {
             return scalar.encode(Repr, @backingInt(self), endian);
@@ -935,6 +964,12 @@ pub fn Instant(comptime ClockTag: anytype, comptime unit: Unit, comptime Repr: t
             if (comptime ErrorOf(Converted(i96, Repr, 1, unit.nanoseconds(), rounding)) == error{}) return fromRaw(converted);
             return fromRaw(try converted);
         }
+        /// `fromTimestamp` with a reading this type cannot hold clamped to its nearest end, so one before the
+        /// clock's zero is zero in an unsigned representation: no error, for any input. `.exact` only for a
+        /// nanosecond instant; for a coarser unit it is a compile error, since the conversion has to round.
+        pub inline fn fromTimestampClamped(value: std.Io.Timestamp, comptime rounding: Rounding) Self {
+            return fromRaw(clamped(Repr, 1, unit.nanoseconds(), rounding, value.nanoseconds));
+        }
         /// The instant as a timestamp tagged with this type's clock.
         pub inline fn toIoTimestamp(self: Self) Wrapped(ToIoTimestampError, std.Io.Clock.Timestamp) {
             const tag: std.Io.Clock = clock;
@@ -953,6 +988,22 @@ pub fn Instant(comptime ClockTag: anytype, comptime unit: Unit, comptime Repr: t
         pub inline fn decode(data: scalar.Bytes(Repr), endian: std.lang.Endian) Self {
             return fromRaw(scalar.decode(Repr, data, endian));
         }
+    };
+}
+
+/// A span a caller gave, as a wait can use it. Negative is zero, and longer than a `u64` of nanoseconds
+/// (584 years) is that. Added to any real clock reading it cannot overflow, where std's `addDuration` is a
+/// plain add that `Io.Duration.max` overflows.
+pub fn clampSpan(d: std.Io.Duration) std.Io.Duration {
+    return .fromNanoseconds(std.math.clamp(d.nanoseconds, 0, std.math.maxInt(u64)));
+}
+
+/// A timeout a caller gave, its `.duration` clamped as `clampSpan` clamps it; `.none` and `.deadline` as
+/// they are. After it std's `Timeout.toDeadline` cannot overflow.
+pub fn clampTimeout(t: std.Io.Timeout) std.Io.Timeout {
+    return switch (t) {
+        .none, .deadline => t,
+        .duration => |d| .{ .duration = .{ .raw = clampSpan(d.raw), .clock = d.clock } },
     };
 }
 

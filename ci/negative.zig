@@ -291,6 +291,13 @@ const cases = [_]Case{
     \\    _ = a.units.Duration(.millisecond, i64).fromRaw(1).toTimespec(struct { sec: i64, nsec: i16 }) catch {};
     \\}
     },
+    .{ .name = "duration_clamped_exact", .message = "a clamped conversion to a coarser unit rounds", .source =
+    \\const std = @import("std");
+    \\const a = @import("aegis");
+    \\export fn bad(nanoseconds: i64) i64 {
+    \\    return a.units.Duration(.millisecond, i64).fromIoDurationClamped(std.Io.Duration.fromNanoseconds(nanoseconds), .exact).raw();
+    \\}
+    },
     .{ .name = "atomic_slice", .message = "single-item pointer", .source =
     \\const a = @import("aegis");
     \\export fn bad() usize {
