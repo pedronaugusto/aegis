@@ -4,8 +4,19 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 
 ## [Unreleased]
 
+### Breaking
+
+- `bounded.Array.append`, `Buffer.append`, `Ring.push` and `RingBuffer.push` take the value: `list.append(7)`. For a pointer to it, and for a type that declares `moveInto`, `appendFrom(&value)` and `pushFrom(&value)`.
+- `pop` on every `bounded` container returns an optional, null when it is empty. For a destination, `popInto(&out)`, with `error.Empty`.
+- `bounded.Ring.overwrite` and `RingBuffer.overwrite` take the value and return the one pushed out, or null. For pointers, `overwriteFrom(&value, &evicted)`.
+
 ### Added
 
+- `units.Duration.fromIoDurationClamped`, `units.Duration.convertClamped` and `units.Instant.fromTimestampClamped`: the conversions with a value out of range held at the nearest end of the target, a negative one at zero in an unsigned type. They return no error for any input; `.exact` toward a coarser unit is a compile error.
+- `units.Duration.isPositive`.
+- `units.clampSpan` and `units.clampTimeout`: a span or a timeout from a caller, with a negative span as zero and one longer than a `u64` of nanoseconds as that, so adding it to a clock reading cannot overflow.
+- `Shared.releaseInto(&out)`, on `SharedIo` too: gives the handle up, and the last one moves the payload to `out`, frees the block and runs no cleanup.
+- A value form of a `bounded` container is a compile error for a type that declares `moveInto`, naming the pointer form.
 - A named test for the free span `handle.RunPool` lost before 0.5.1, in a few steps where the churn properties
   took thousands: a run grown over a later leaf's first span, shrunk and grown again moves the span's start up to
   that leaf's key, and without the key moved with it the next free stopped with "run pool tree lost a free span".

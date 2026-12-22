@@ -25,6 +25,11 @@ pub fn main(init: std.process.Init) !void {
     const seconds = try timeout.convert(.second, u32, .exact);
     aegis.assert.invariant(wide.eql(.fromRaw(90_000)) and seconds.eql(.fromRaw(90)), "90 s either way");
 
+    // A span from a caller's options is clamped where it comes in, so no later sum with a clock overflows.
+    const patience = units.clampSpan(.max);
+    aegis.assert.invariant(patience.nanoseconds == std.math.maxInt(u64), "584 years is the longest wait");
+    aegis.assert.invariant(Timeout.fromIoDurationClamped(patience, .up).eql(.fromRaw(std.math.maxInt(u32))), "and the longest this type holds");
+
     // Arithmetic stays in its domain and is checked.
     const uploaded = try units.Count(Upload, u32).fromRaw(3).add(.fromRaw(4));
     aegis.assert.invariant(uploaded.eql(.fromRaw(7)), "counts add to counts");

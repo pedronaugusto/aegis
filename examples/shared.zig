@@ -20,4 +20,10 @@ pub fn main(init: std.process.Init) !void {
     aegis.assert.invariant(!cleaned and connection.get().serial == 7, "one handle still holds it");
     connection.release(); // the last release runs the cleanup and frees the block
     aegis.assert.invariant(cleaned, "cleaned once, by the last release");
+
+    // `releaseInto` hands the value over instead: the last holder has it, with no cleanup and the block freed.
+    cleaned = false;
+    var renewed = try Held.create(init.gpa, .{ .serial = 8, .cleaned = &cleaned });
+    var last: Certificate = undefined;
+    aegis.assert.invariant(renewed.releaseInto(&last) and last.serial == 8 and !cleaned, "the certificate is the caller's now");
 }
