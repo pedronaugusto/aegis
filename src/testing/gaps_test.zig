@@ -449,6 +449,136 @@ test "A6 Shared hands a self-locking payload out mutable and the last release se
     try t.expectEqual(@as(u64, 8), seen.load(.monotonic));
 }
 
+/// A payload with a move of its own: the source is empty once it moved.
+const Movable = struct {
+    value: u32,
+    cleaned: *u32,
+    fn drop(self: *Movable) void {
+        self.cleaned.* += 1;
+    }
+    pub fn moveInto(self: *Movable, destination: *Movable) void {
+        destination.* = .{ .value = self.value, .cleaned = self.cleaned };
+        self.value = 0;
+    }
+};
+
+test "A6 Shared releaseInto hands the last holder the payload with no cleanup, and the block is freed" {
+    var blocks: shake.alloc.Counting = .init(t.allocator);
+    var cleaned: u32 = 0;
+    const S = a.Shared(Movable, Movable.drop);
+    var first = try S.create(blocks.allocator(), .{ .value = 7, .cleaned = &cleaned });
+    var second = first.retain();
+    var out: Movable = .{ .value = 1, .cleaned = &cleaned };
+    // Another handle still holds the payload: nothing moved.
+    try t.expect(!first.releaseInto(&out));
+    try t.expectEqual(@as(u32, 1), out.value);
+    try t.expectEqual(@as(u64, 0), blocks.frees);
+    try t.expect(second.releaseInto(&out));
+    try t.expectEqual(@as(u32, 7), out.value);
+    try t.expectEqual(@as(u32, 0), cleaned);
+    try t.expectEqual(@as(u64, 1), blocks.frees);
+    try t.expectEqual(@as(usize, 0), blocks.live_bytes);
+
+    // SharedIo's needs no Io: nothing is closed.
+    var closed: u32 = 0;
+    var io_seen: ?*anyopaque = null;
+    var held = try SharedSegment.create(blocks.allocator(), .{ .closed = &closed, .io_seen = &io_seen });
+    var segment: Segment = undefined;
+    try t.expect(held.releaseInto(&segment));
+    try t.expectEqual(@as(u32, 0), closed);
+    try t.expectEqual(@as(usize, 0), blocks.live_bytes);
+    segment.close(t.io);
+    try t.expectEqual(@as(u32, 1), closed);
+}
+
+/// Three holders of one payload, each giving its handle up when the schedule says.
+const HandOver = struct {
+    handles: [3]SharedPayload,
+    outs: [3]Payload,
+    got: [3]bool = @splat(false),
+
+    fn give(self: *HandOver, io: Io, i: usize) Io.Cancelable!void {
+        try io.checkCancel(); // a call the schedule can switch at, before the release and after it
+        self.got[i] = self.handles[i].releaseInto(&self.outs[i]);
+        try io.checkCancel();
+    }
+
+    fn main(self: *HandOver, io: Io) !void {
+        var tasks: [3]Io.Future(Io.Cancelable!void) = undefined;
+        for (&tasks, 0..) |*task, i| task.* = try io.concurrent(give, .{ self, io, i });
+        for (&tasks) |*task| try task.await(io);
+    }
+};
+
+fn handOver(_: void, case: *shake.Case) anyerror!void {
+    const sim = try case.sim(.{ .executor = .threads });
+    var blocks: shake.alloc.Counting = .init(t.allocator);
+    var cleaned: std.atomic.Value(u32) = .init(0);
+    const bytes = try t.allocator.alloc(u8, 4);
+    const nothing: Payload = .{ .gpa = t.allocator, .bytes = &.{}, .cleaned = &cleaned };
+    var state: HandOver = .{ .handles = undefined, .outs = @splat(nothing) };
+    state.handles[0] = try SharedPayload.create(blocks.allocator(), .{ .gpa = t.allocator, .bytes = bytes, .cleaned = &cleaned });
+    for (state.handles[1..]) |*handle| handle.* = state.handles[0].retain();
+    switch (sim.run(HandOver.main, .{ &state, sim.io() })) {
+        .finished => {},
+        .failed => |err| return err,
+        else => return error.Unfinished,
+    }
+    try t.expectEqual(@as(u32, 0), cleaned.load(.monotonic));
+    try t.expectEqual(@as(u64, 1), blocks.frees);
+    try t.expectEqual(@as(usize, 0), blocks.live_bytes);
+    var takers: usize = 0;
+    for (&state.outs, state.got) |*out, got| {
+        if (got) {
+            takers += 1;
+            try t.expectEqual(bytes.ptr, out.bytes.ptr);
+            out.drop();
+        } else try t.expectEqual(@as(usize, 0), out.bytes.len);
+    }
+    try t.expectEqual(@as(usize, 1), takers);
+    try t.expectEqual(@as(u32, 1), cleaned.load(.monotonic));
+}
+
+test "A6 Shared one of many releases gets the payload, once" {
+    const searched = try shake.explore(t.allocator, {}, handOver, .{});
+    try t.expect(searched.complete);
+}
+
+const Marked = struct {
+    cells: *[8]u32,
+    fn drop(_: *Marked) void {
+        @panic("a payload handed to its last holder was cleaned");
+    }
+};
+
+/// Writes its cell through the handle, gives the handle up, and adds up every cell if the payload came to it.
+fn markAndGive(handle: a.Shared(Marked, Marked.drop), i: usize, seen: *std.atomic.Value(u32)) void {
+    var mine = handle;
+    mine.get().cells[i] = 1;
+    var out: Marked = undefined;
+    if (!mine.releaseInto(&out)) return;
+    var sum: u32 = 0;
+    for (out.cells) |cell| sum += cell;
+    _ = seen.fetchAdd(sum, .monotonic);
+}
+
+test "A6 native Shared releaseInto gives one task the payload with every other holder's writes" {
+    if (builtin.single_threaded) return error.SkipZigTest;
+    for (0..64) |_| {
+        var cells: [8]u32 = @splat(0);
+        var seen: std.atomic.Value(u32) = .init(0);
+        const owner = try a.Shared(Marked, Marked.drop).create(t.allocator, .{ .cells = &cells });
+        var handles: [8]a.Shared(Marked, Marked.drop) = undefined;
+        for (handles[1..]) |*handle| handle.* = owner.retain();
+        handles[0] = owner;
+        var group: Io.Group = .init;
+        defer group.cancel(t.io);
+        for (handles, 0..) |handle, i| try group.concurrent(t.io, markAndGive, .{ handle, i, &seen });
+        try group.await(t.io);
+        try t.expectEqual(@as(u32, 8), seen.load(.monotonic));
+    }
+}
+
 const Tick = a.id.Counter(struct {}, u8);
 
 test "A3 Counter reads its last issued ID without issuing" {

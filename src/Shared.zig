@@ -6,10 +6,11 @@ const move = @import("move.zig");
 const diagnostics = builtin.optimize == .debug;
 
 /// One allocated `T` and an atomic count of the handles that own it; the last `release` runs `cleanup`
-/// once and frees the block. Cleanup is static, infallible and nonblocking, and runs on whichever task
-/// releases last. A handle is one pointer: each handle is released once, and a copy made with `=` instead
-/// of `retain` is a caller bug (Debug diagnoses a handle released twice). A `T` that declares
-/// `pub const interior_lock = true` is handed out mutable; any other is const.
+/// once and frees the block, and a last `releaseInto` hands the value to its caller instead. Cleanup is
+/// static, infallible and nonblocking, and runs on whichever task releases last. A handle is one pointer:
+/// each handle is given up once, and a copy made with `=` instead of `retain` is a caller bug (Debug
+/// diagnoses a handle given up twice). A `T` that declares `pub const interior_lock = true` is handed out
+/// mutable; any other is const.
 pub fn Shared(comptime T: type, comptime cleanup: fn (*T) void) type {
     return Counted(T, false, cleanup);
 }
@@ -127,7 +128,21 @@ fn Counted(comptime T: type, comptime with_io: bool, comptime cleanup: if (with_
             gpa.destroy(block);
         }
 
-        /// Consumes this handle: the block when it was the last, which the caller cleans and frees.
+        /// Gives this handle up. The last one moves the payload to `out`, frees the block, runs no cleanup
+        /// and returns true: the payload is the caller's now. Otherwise false, and `out` is untouched. The
+        /// handle is consumed either way. The payload moves by its `moveInto` when `T` declares it, else by
+        /// assignment, which leaves its bytes in the freed block: a payload that must not stay there declares
+        /// `moveInto`. A last handle given up by `release` runs the cleanup, so where one holder must end
+        /// with the payload every holder calls this.
+        pub fn releaseInto(self: *Self, out: *T) bool {
+            const block = self.last() orelse return false;
+            move.into(T, &block.data, out);
+            const gpa = block.gpa;
+            gpa.destroy(block);
+            return true;
+        }
+
+        /// Consumes this handle: the block when it was the last, which the caller empties and frees.
         inline fn last(self: *Self) ?*Block {
             if (diagnostics) {
                 std.debug.assert(self.aegis_live);
@@ -135,7 +150,7 @@ fn Counted(comptime T: type, comptime with_io: bool, comptime cleanup: if (with_
             }
             const block = self.aegis_block;
             if (block.count.fetchSub(1, .release) != 1) return null;
-            // Acquire what every earlier release published before the value is cleaned.
+            // Acquire what every earlier release published before the value is cleaned or moved out.
             _ = block.count.load(.acquire);
             return block;
         }
