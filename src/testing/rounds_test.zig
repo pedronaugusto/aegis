@@ -690,14 +690,12 @@ test "A7 bounded containers read their capacity and fullness exactly where the n
     var array = a.bounded.Array(u32, 2).init;
     try t.expectEqual(@as(usize, 2), array.capacity());
     try t.expect(!array.isFull());
-    var value: u32 = 1;
-    try array.append(&value);
+    try array.append(1);
     try t.expect(!array.isFull());
-    try array.append(&value);
+    try array.append(1);
     try t.expect(array.isFull());
-    try t.expectError(error.Full, array.append(&value));
-    var out: u32 = 0;
-    try array.pop(&out);
+    try t.expectError(error.Full, array.append(1));
+    _ = array.pop();
     try t.expect(!array.isFull());
     var empty = a.bounded.Array(u32, 0).init;
     try t.expectEqual(@as(usize, 0), empty.capacity());
@@ -707,28 +705,28 @@ test "A7 bounded containers read their capacity and fullness exactly where the n
     try t.expectEqual(@as(usize, 3), ring.capacity());
     for (0..3) |_| {
         try t.expect(!ring.isFull());
-        try ring.push(&value);
+        try ring.push(1);
     }
     try t.expect(ring.isFull());
-    try t.expectError(error.Full, ring.push(&value));
-    try ring.pop(&out);
+    try t.expectError(error.Full, ring.push(1));
+    _ = ring.pop();
     try t.expect(!ring.isFull());
-    try ring.push(&value); // wrapped
+    try ring.push(1); // wrapped
     try t.expect(ring.isFull());
 
     var storage: [2]u32 = undefined;
     var buffer = a.bounded.Buffer(u32).initBuffer(&storage);
     try t.expectEqual(@as(usize, 2), buffer.capacity());
-    try buffer.append(&value);
-    try buffer.append(&value);
+    try buffer.append(1);
+    try buffer.append(1);
     try t.expect(buffer.isFull());
-    try t.expectError(error.Full, buffer.append(&value));
+    try t.expectError(error.Full, buffer.append(1));
 
     // A buffer that grows reports the capacity it has, and is full only at that capacity.
     var grown = try a.bounded.Buffer(u32).initAllocated(t.allocator, 1, 4);
     defer grown.deinit(drop);
     try t.expectEqual(@as(usize, 1), grown.capacity());
-    try grown.append(&value);
+    try grown.append(1);
     try t.expect(grown.isFull());
     try grown.reserve(3);
     try t.expectEqual(@as(usize, 3), grown.capacity());
@@ -736,11 +734,11 @@ test "A7 bounded containers read their capacity and fullness exactly where the n
 
     var queue = try a.bounded.RingBuffer(u32).initAllocated(t.allocator, 2, 4);
     defer queue.deinit(drop);
-    try queue.push(&value);
-    try queue.push(&value);
+    try queue.push(1);
+    try queue.push(1);
     try t.expect(queue.isFull());
-    try queue.pop(&out);
-    try queue.push(&value); // wrapped at the capacity it has
+    _ = queue.pop();
+    try queue.push(1); // wrapped at the capacity it has
     try t.expect(queue.isFull());
     try queue.reserve(4);
     try t.expectEqual(@as(usize, 4), queue.capacity());

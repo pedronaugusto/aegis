@@ -8,63 +8,97 @@ fn noop(_: *u32) void {}
 test "A7 array prefix boundary and destination conservation" {
     var a: b.Array(u32, 2) = .init;
     var v: u32 = 7;
-    try a.append(&v);
+    try a.appendFrom(&v);
     v = 8;
-    try a.append(&v);
+    try a.appendFrom(&v);
     v = 9;
-    try t.expectError(error.Full, a.append(&v));
+    try t.expectError(error.Full, a.appendFrom(&v));
     try t.expectEqual(@as(u32, 9), v);
     try t.expectError(error.OutOfBounds, a.at(2));
-    try a.pop(&v);
+    try a.popInto(&v);
     try t.expectEqual(@as(u32, 8), v);
     a.clear(noop);
-    try t.expectError(error.Empty, a.pop(&v));
+    try t.expectError(error.Empty, a.popInto(&v));
     try t.expectEqual(@as(u32, 8), v);
     var zero: b.Array(u32, 0) = .init;
-    try t.expectError(error.Full, zero.append(&v));
+    try t.expectError(error.Full, zero.appendFrom(&v));
+    try t.expectError(error.Empty, zero.popInto(&v));
 }
+test "A7 values go in and out of an array and a buffer by copy, last in first out, refused when full and null when empty" {
+    var a: b.Array(u32, 2) = .init;
+    var storage: [2]u32 = undefined;
+    var buffer = b.Buffer(u32).initBuffer(&storage);
+    inline for (.{ &a, &buffer }) |list| {
+        try t.expectEqual(@as(?u32, null), list.pop());
+        try list.append(7);
+        try list.append(8);
+        try t.expectError(error.Full, list.append(9));
+        try t.expectEqualSlices(u32, &.{ 7, 8 }, list.items());
+        try t.expectEqual(@as(?u32, 8), list.pop());
+        try list.append(9);
+        try t.expectEqual(@as(?u32, 9), list.pop());
+        try t.expectEqual(@as(?u32, 7), list.pop());
+        try t.expectEqual(@as(?u32, null), list.pop());
+    }
+    var zero: b.Array(u32, 0) = .init;
+    try t.expectError(error.Full, zero.append(1));
+    try t.expectEqual(@as(?u32, null), zero.pop());
+}
+/// One queue by value and the same one by pointer, in both rings, each against the oracle.
 fn fifo(_: void, c: *shake.Case) anyerror!void {
-    var q: b.Ring(u32, 3) = .init;
+    var storage: [2][3]u32 = undefined;
+    var fixed: [2]b.Ring(u32, 3) = @splat(.init);
+    var dynamic: [2]b.RingBuffer(u32) = .{ try .initBuffer(&storage[0]), try .initBuffer(&storage[1]) };
     var oracle: std.ArrayList(u32) = .empty;
     defer oracle.deinit(t.allocator);
     for (0..256) |_| {
-        var value = shake.gen.int(c.source, u32);
+        const value = shake.gen.int(c.source, u32);
         const action = shake.gen.intRange(c.source, u8, 0, 3);
-        if (action == 0) {
-            if (oracle.items.len == 3) try t.expectError(error.Full, q.push(&value)) else {
-                try q.push(&value);
-                try oracle.append(t.allocator, value);
+        const full = oracle.items.len == 3;
+        const head: ?u32 = if (oracle.items.len == 0) null else oracle.items[0];
+        inline for (.{ &fixed, &dynamic }) |pair| {
+            const by_value = &pair[0];
+            const by_pointer = &pair[1];
+            var given = value;
+            var out: u32 = 0;
+            switch (action) {
+                0 => if (full) {
+                    try t.expectError(error.Full, by_value.push(value));
+                    try t.expectError(error.Full, by_pointer.pushFrom(&given));
+                } else {
+                    try by_value.push(value);
+                    try by_pointer.pushFrom(&given);
+                },
+                1 => {
+                    try t.expectEqual(head, by_value.pop());
+                    if (head) |expected| {
+                        try by_pointer.popInto(&out);
+                        try t.expectEqual(expected, out);
+                    } else try t.expectError(error.Empty, by_pointer.popInto(&out));
+                },
+                2 => {
+                    try t.expectEqual(if (full) head else null, by_value.overwrite(value));
+                    try t.expectEqual(full, by_pointer.overwriteFrom(&given, &out));
+                    try t.expectEqual(if (full) head.? else 0, out);
+                },
+                else => {},
             }
-        } else if (action == 1) {
-            if (oracle.items.len == 0) try t.expectError(error.Empty, q.pop(&value)) else {
-                const expected = oracle.orderedRemove(0);
-                try q.pop(&value);
-                try t.expectEqual(expected, value);
-            }
-        } else if (action == 2) {
-            var evicted: u32 = undefined;
-            const full = oracle.items.len == 3;
-            const expected = if (full) oracle.orderedRemove(0) else 0;
-            try t.expectEqual(full, q.overwrite(&value, &evicted));
-            if (full) try t.expectEqual(expected, evicted);
-            try oracle.append(t.allocator, value);
-        } else {
-            if (oracle.items.len == 0) try t.expectError(error.Empty, q.peek()) else try t.expectEqual(oracle.items[0], (try q.peek()).*);
         }
-        try t.expectEqual(oracle.items.len, q.len());
+        if ((action == 1 and head != null) or (action == 2 and full)) _ = oracle.orderedRemove(0);
+        if (action == 2 or (action == 0 and !full)) try oracle.append(t.allocator, value);
+        inline for (.{ &fixed, &dynamic }) |pair| for (pair) |*q| {
+            try t.expectEqual(oracle.items.len, q.len());
+            if (oracle.items.len == 0) try t.expectError(error.Empty, q.peek()) else try t.expectEqual(oracle.items[0], (try q.peek()).*);
+        };
     }
 }
 test "A7 queue arbitrary capacity wrap and overwrite independent FIFO oracle" {
     try shake.check(t.allocator, {}, fifo, .{ .cases = 256, .seed = 0xa7 });
     var one: b.Ring(u32, 1) = .init;
-    var x: u32 = 1;
-    try one.push(&x);
-    x = 2;
-    var evicted: u32 = undefined;
-    try t.expect(one.overwrite(&x, &evicted));
-    try t.expectEqual(@as(u32, 1), evicted);
-    try one.pop(&x);
-    try t.expectEqual(@as(u32, 2), x);
+    try t.expectEqual(@as(?u32, null), one.overwrite(1));
+    try t.expectEqual(@as(?u32, 1), one.overwrite(2));
+    try t.expectEqual(@as(?u32, 2), one.pop());
+    try t.expectEqual(@as(?u32, null), one.pop());
 }
 test "A7 reservations transfer reap rollback and permanent consumption" {
     var bytes = b.Budget(u8).init(255);
@@ -122,7 +156,7 @@ fn construction(gpa: std.mem.Allocator) !void {
     var resources = try b.Buffer(Resource).initAllocated(gpa, 1, 8);
     defer resources.deinit(Resource.deinit);
     var resource: Resource = .{ .gpa = gpa, .bytes = try gpa.alloc(u8, 16), .cleaned = &cleaned };
-    resources.append(&resource) catch |err| {
+    resources.appendFrom(&resource) catch |err| {
         resource.deinit();
         return err;
     };
@@ -143,8 +177,9 @@ test "A7 allocated capacity OOM preserves owners on NoResize" {
     var buffer = b.Buffer(u32).initBuffer(&storage);
     try t.expectError(error.CapacityExceeded, buffer.reserve(3));
     var value: u32 = 1;
-    try buffer.append(&value);
-    try buffer.pop(&value);
+    try buffer.appendFrom(&value);
+    value = 0;
+    try buffer.popInto(&value);
     try t.expectEqual(@as(u32, 1), value);
 }
 fn owningFailure(gpa: std.mem.Allocator) !void {
@@ -172,10 +207,10 @@ test "A7 owning ring eviction cleanup happens outside the container" {
     var q: b.Ring(Resource, 1) = .init;
     defer q.deinit(Resource.deinit);
     var first: Resource = .{ .gpa = t.allocator, .bytes = try t.allocator.alloc(u8, 1), .cleaned = &cleaned };
-    try q.push(&first);
+    try q.pushFrom(&first);
     var second: Resource = .{ .gpa = t.allocator, .bytes = try t.allocator.alloc(u8, 1), .cleaned = &cleaned };
     var evicted: Resource = undefined;
-    try t.expect(q.overwrite(&second, &evicted));
+    try t.expect(q.overwriteFrom(&second, &evicted));
     try t.expectEqual(@as(usize, 0), cleaned);
     evicted.deinit();
     q.clear(Resource.deinit);
@@ -199,14 +234,14 @@ test "A7 containers explicitly move bound Owned values and retain cleanup identi
     defer queue.deinit(O.deinit);
     var owner = O.init(.{ .gpa = t.allocator, .bytes = try t.allocator.alloc(u8, 1), .cleaned = &cleaned });
     owner.borrowMut().bytes[0] = 42;
-    try queue.push(&owner);
+    try queue.pushFrom(&owner);
     try t.expectEqual(@as(u8, 42), (try queue.peek()).borrow().bytes[0]);
     var taken: O = undefined;
-    try queue.pop(&taken);
+    try queue.popInto(&taken);
     try t.expectEqual(@as(u8, 42), taken.borrow().bytes[0]);
     var buffer = try b.Buffer(O).initAllocated(t.allocator, 1, 2);
     defer buffer.deinit(O.deinit);
-    try buffer.append(&taken);
+    try buffer.appendFrom(&taken);
     try t.expectEqual(@as(u8, 42), buffer.items()[0].borrow().bytes[0]);
     try buffer.reserve(2);
     try t.expectEqual(@as(u8, 42), buffer.items()[0].borrow().bytes[0]);
@@ -222,24 +257,24 @@ fn ringConstruction(gpa: std.mem.Allocator) !void {
     for (0..2) |i| {
         var owner = O.init(.{ .gpa = gpa, .bytes = try gpa.alloc(u8, 1), .cleaned = &cleaned });
         owner.borrowMut().bytes[0] = @intCast(i); // safe: loop index is 0 or 1
-        try queue.push(&owner);
+        try queue.pushFrom(&owner);
     }
     var taken: O = undefined;
-    try queue.pop(&taken);
+    try queue.popInto(&taken);
     taken.deinit();
     var next = O.init(.{ .gpa = gpa, .bytes = try gpa.alloc(u8, 1), .cleaned = &cleaned });
     next.borrowMut().bytes[0] = 2;
-    try queue.push(&next);
+    try queue.pushFrom(&next);
     const first = (try queue.peek()).borrow().bytes.ptr;
     queue.reserve(4) catch |err| {
         try t.expect(first == (try queue.peek()).borrow().bytes.ptr);
         try t.expectEqual(@as(usize, 2), queue.len());
         return err;
     };
-    try queue.pop(&taken);
+    try queue.popInto(&taken);
     try t.expectEqual(@as(u8, 1), taken.borrow().bytes[0]);
     taken.deinit();
-    try queue.pop(&taken);
+    try queue.popInto(&taken);
     try t.expectEqual(@as(u8, 2), taken.borrow().bytes[0]);
     taken.deinit();
     try t.expectEqual(@as(usize, 3), cleaned);
@@ -252,10 +287,8 @@ test "A7 dynamic FIFO wrap growth ownership and every allocation failure" {
     defer queue.deinit(noop);
     try t.expectError(error.InvalidCapacity, b.RingBuffer(u32).initBuffer(&.{}));
     try t.expectError(error.CapacityExceeded, queue.reserve(4));
-    var x: u32 = 3;
-    try queue.push(&x);
-    try queue.pop(&x);
-    try t.expectEqual(@as(u32, 3), x);
+    try queue.push(3);
+    try t.expectEqual(@as(?u32, 3), queue.pop());
 }
 
 const aegis = @import("../root.zig");

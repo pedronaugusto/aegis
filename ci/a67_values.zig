@@ -20,10 +20,12 @@ export fn pure(seed: u64) u64 {
     var array: a.bounded.Array(u64, 3) = .init;
     var queue: a.bounded.Ring(u64, 3) = .init;
     var input = seed;
-    array.append(&input) catch return 0;
-    queue.push(&input) catch return 0;
-    var output: u64 = undefined;
-    queue.pop(&output) catch return 0;
+    array.append(seed) catch return 0;
+    array.appendFrom(&input) catch return 0;
+    queue.push(seed) catch return 0;
+    queue.pushFrom(&input) catch return 0;
+    var output = queue.pop() orelse return 0;
+    queue.popInto(&output) catch return 0;
     var budget = a.bounded.Budget(u64).init(seed);
     var reservation = budget.reserve(seed) catch return 0;
     reservation.release();

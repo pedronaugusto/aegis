@@ -5,7 +5,15 @@ const builtin = @import("builtin");
 const move = @import("move.zig");
 const diagnostics = builtin.optimize == .debug;
 
-/// Initialized prefix; success transfers input, failure preserves it.
+/// The value forms copy what they take and return, which breaks what a type with a move of its own
+/// promises: such a `T` has the pointer forms alone.
+fn copied(comptime T: type, comptime form: []const u8, comptime by_pointer: []const u8) void {
+    if (move.declares(T)) @compileError("bounded: " ++ form ++ " copies its value, and " ++ @typeName(T) ++ " declares moveInto: use " ++ by_pointer);
+}
+
+/// Initialized prefix. `append` and `pop` copy a value in and out; `appendFrom` and `popInto` move one from
+/// and to the caller's storage, for any `T`, and are the only ones for a `T` that declares `moveInto`. A
+/// refused `appendFrom` leaves the caller's value with it.
 pub fn Array(comptime T: type, comptime N: usize) type {
     return struct {
         const Self = @This();
@@ -36,7 +44,7 @@ pub fn Array(comptime T: type, comptime N: usize) type {
             return self.aegis_storage[0..self.aegis_used];
         }
         /// Copies `values` after the prefix, or none of them: `Full` leaves the array as it was. Only for
-        /// a payload that is copied, not one that declares `moveInto`, which `append` moves one at a time.
+        /// a payload that is copied, not one that declares `moveInto`, which `appendFrom` moves one at a time.
         pub fn appendSlice(self: *Self, values: []const T) AppendError!void {
             comptime std.debug.assert(!move.declares(T));
             if (values.len > N - self.aegis_used) return error.Full;
@@ -49,7 +57,17 @@ pub fn Array(comptime T: type, comptime N: usize) type {
             try array.appendSlice(values);
             return array;
         }
-        pub fn append(self: *Self, value: *T) AppendError!void {
+        /// Copies `value` after the prefix; `Full` leaves the array as it was.
+        pub fn append(self: *Self, value: T) AppendError!void {
+            comptime copied(T, "append", "appendFrom");
+            if (N == 0) return error.Full;
+            if (self.aegis_used == N) return error.Full;
+            self.aegis_storage[self.aegis_used] = value;
+            self.aegis_used += 1;
+        }
+        /// Moves `value` after the prefix, by its `moveInto` when `T` declares it, else by assignment; `Full`
+        /// leaves it and the array as they were.
+        pub fn appendFrom(self: *Self, value: *T) AppendError!void {
             if (N == 0) return error.Full;
             if (self.aegis_used == N) return error.Full;
             move.into(T, value, &self.aegis_storage[self.aegis_used]);
@@ -60,7 +78,16 @@ pub fn Array(comptime T: type, comptime N: usize) type {
             if (index >= self.aegis_used) return error.OutOfBounds;
             return &self.aegis_storage[index];
         }
-        pub fn pop(self: *Self, destination: *T) PopError!void {
+        /// The last one, out of the array, or null when it is empty.
+        pub fn pop(self: *Self) ?T {
+            comptime copied(T, "pop", "popInto");
+            if (N == 0) return null;
+            if (self.aegis_used == 0) return null;
+            self.aegis_used -= 1;
+            return self.aegis_storage[self.aegis_used];
+        }
+        /// Moves the last one to `destination`, as `appendFrom` moves; `Empty` leaves `destination` as it was.
+        pub fn popInto(self: *Self, destination: *T) PopError!void {
             if (N == 0) return error.Empty;
             if (self.aegis_used == 0) return error.Empty;
             self.aegis_used -= 1;
@@ -77,7 +104,9 @@ pub fn Array(comptime T: type, comptime N: usize) type {
     };
 }
 
-/// FIFO with arbitrary nonzero capacity. Full never silently overwrites.
+/// FIFO with arbitrary nonzero capacity. Full never silently overwrites. `push`, `pop` and `overwrite` copy a
+/// value in and out; `pushFrom`, `popInto` and `overwriteFrom` move one from and to the caller's storage, for
+/// any `T`, and are the only ones for a `T` that declares `moveInto`.
 pub fn Ring(comptime T: type, comptime N: usize) type {
     if (N == 0) @compileError("ring capacity must be nonzero");
     return struct {
@@ -106,7 +135,16 @@ pub fn Ring(comptime T: type, comptime N: usize) type {
             const remaining = N - self.aegis_head;
             return if (offset < remaining) self.aegis_head + offset else offset - remaining;
         }
-        pub fn push(self: *Self, value: *T) PushError!void {
+        /// Copies `value` to the tail; `Full` leaves the ring as it was.
+        pub fn push(self: *Self, value: T) PushError!void {
+            comptime copied(T, "push", "pushFrom");
+            if (self.aegis_used == N) return error.Full;
+            self.aegis_storage[self.index(self.aegis_used)] = value;
+            self.aegis_used += 1;
+        }
+        /// Moves `value` to the tail, by its `moveInto` when `T` declares it, else by assignment; `Full` leaves
+        /// it and the ring as they were.
+        pub fn pushFrom(self: *Self, value: *T) PushError!void {
             if (self.aegis_used == N) return error.Full;
             move.into(T, value, &self.aegis_storage[self.index(self.aegis_used)]);
             self.aegis_used += 1;
@@ -115,23 +153,44 @@ pub fn Ring(comptime T: type, comptime N: usize) type {
             if (self.aegis_used == 0) return error.Empty;
             return &self.aegis_storage[self.aegis_head];
         }
-        pub fn pop(self: *Self, destination: *T) PopError!void {
+        /// The head, out of the ring, or null when it is empty.
+        pub fn pop(self: *Self) ?T {
+            comptime copied(T, "pop", "popInto");
+            if (self.aegis_used == 0) return null;
+            const value = self.aegis_storage[self.aegis_head];
+            self.advance();
+            return value;
+        }
+        /// Moves the head to `destination`, as `pushFrom` moves; `Empty` leaves `destination` as it was.
+        pub fn popInto(self: *Self, destination: *T) PopError!void {
             move.into(T, try self.peek(), destination);
+            self.advance();
+        }
+        /// Past the head, whose value is out.
+        fn advance(self: *Self) void {
             self.aegis_head = if (self.aegis_head == N - 1) 0 else self.aegis_head + 1;
             self.aegis_used -= 1;
         }
-        /// On full, transfers the displaced owner to evicted. On nonfull, evicted stays uninitialized.
-        /// Returns whether eviction occurred. Input/destination must be disjoint from live storage.
-        pub fn overwrite(self: *Self, value: *T, evicted: *T) bool {
-            const full = self.aegis_used == N;
-            if (full) self.pop(evicted) catch assert.never("a full nonzero ring has a live head");
+        /// Copies `value` to the tail whether or not the ring is full, and returns the head it pushed out when
+        /// it was, else null.
+        pub fn overwrite(self: *Self, value: T) ?T {
+            comptime copied(T, "overwrite", "overwriteFrom");
+            const evicted: ?T = if (self.isFull()) self.pop() else null;
             self.push(value) catch assert.never("eviction or nonfull admission leaves one free slot");
+            return evicted;
+        }
+        /// `overwrite` by pointer, for any `T`: on full, the head moves to `evicted`; otherwise `evicted` stays as
+        /// it was. Returns whether one was evicted. `value` and `evicted` lie outside the ring's storage.
+        pub fn overwriteFrom(self: *Self, value: *T, evicted: *T) bool {
+            const full = self.aegis_used == N;
+            if (full) self.popInto(evicted) catch assert.never("a full nonzero ring has a live head");
+            self.pushFrom(value) catch assert.never("eviction or nonfull admission leaves one free slot");
             return full;
         }
         pub fn clear(self: *Self, comptime cleanup: fn (*T) void) void {
             while (self.aegis_used != 0) {
                 var value: T = undefined;
-                self.pop(&value) catch assert.never("the loop's condition proves a live head");
+                self.popInto(&value) catch assert.never("the loop's condition proves a live head");
                 cleanup(&value);
             }
         }
@@ -141,7 +200,7 @@ pub fn Ring(comptime T: type, comptime N: usize) type {
     };
 }
 /// Explicit caller-backed or allocated prefix with an immutable finite growth ceiling.
-/// Allocated storage retains gpa; caller-backed reserve refuses growth.
+/// Allocated storage retains gpa; caller-backed reserve refuses growth. Values go in and out as an `Array`'s do.
 pub fn Buffer(comptime T: type) type {
     return struct {
         const Self = @This();
@@ -183,12 +242,29 @@ pub fn Buffer(comptime T: type) type {
             if (index >= self.aegis_used) return error.OutOfBounds;
             return &self.aegis_storage[index];
         }
-        pub fn append(self: *Self, value: *T) AppendError!void {
+        /// Copies `value` after the prefix; `Full` leaves the buffer as it was.
+        pub fn append(self: *Self, value: T) AppendError!void {
+            comptime copied(T, "append", "appendFrom");
+            if (self.aegis_used == self.aegis_storage.len) return error.Full;
+            self.aegis_storage[self.aegis_used] = value;
+            self.aegis_used += 1;
+        }
+        /// Moves `value` after the prefix, by its `moveInto` when `T` declares it, else by assignment; `Full`
+        /// leaves it and the buffer as they were.
+        pub fn appendFrom(self: *Self, value: *T) AppendError!void {
             if (self.aegis_used == self.aegis_storage.len) return error.Full;
             move.into(T, value, &self.aegis_storage[self.aegis_used]);
             self.aegis_used += 1;
         }
-        pub fn pop(self: *Self, destination: *T) PopError!void {
+        /// The last one, out of the buffer, or null when it is empty.
+        pub fn pop(self: *Self) ?T {
+            comptime copied(T, "pop", "popInto");
+            if (self.aegis_used == 0) return null;
+            self.aegis_used -= 1;
+            return self.aegis_storage[self.aegis_used];
+        }
+        /// Moves the last one to `destination`, as `appendFrom` moves; `Empty` leaves `destination` as it was.
+        pub fn popInto(self: *Self, destination: *T) PopError!void {
             if (self.aegis_used == 0) return error.Empty;
             self.aegis_used -= 1;
             move.into(T, &self.aegis_storage[self.aegis_used], destination);
@@ -215,7 +291,8 @@ pub fn Buffer(comptime T: type) type {
     };
 }
 
-/// Dynamic FIFO with the same explicit capacity, growth and ownership policy as Buffer.
+/// Dynamic FIFO with the same explicit capacity, growth and ownership policy as Buffer. Values go in and out
+/// as a `Ring`'s do.
 pub fn RingBuffer(comptime T: type) type {
     return struct {
         const Self = @This();
@@ -252,7 +329,16 @@ pub fn RingBuffer(comptime T: type) type {
             const remaining = self.aegis_storage.len - self.aegis_head;
             return if (offset < remaining) self.aegis_head + offset else offset - remaining;
         }
-        pub fn push(self: *Self, value: *T) PushError!void {
+        /// Copies `value` to the tail; `Full` leaves the ring as it was.
+        pub fn push(self: *Self, value: T) PushError!void {
+            comptime copied(T, "push", "pushFrom");
+            if (self.aegis_used == self.aegis_storage.len) return error.Full;
+            self.aegis_storage[self.index(self.aegis_used)] = value;
+            self.aegis_used += 1;
+        }
+        /// Moves `value` to the tail, by its `moveInto` when `T` declares it, else by assignment; `Full` leaves
+        /// it and the ring as they were.
+        pub fn pushFrom(self: *Self, value: *T) PushError!void {
             if (self.aegis_used == self.aegis_storage.len) return error.Full;
             move.into(T, value, &self.aegis_storage[self.index(self.aegis_used)]);
             self.aegis_used += 1;
@@ -261,15 +347,38 @@ pub fn RingBuffer(comptime T: type) type {
             if (self.aegis_used == 0) return error.Empty;
             return &self.aegis_storage[self.aegis_head];
         }
-        pub fn pop(self: *Self, destination: *T) PopError!void {
+        /// The head, out of the ring, or null when it is empty.
+        pub fn pop(self: *Self) ?T {
+            comptime copied(T, "pop", "popInto");
+            if (self.aegis_used == 0) return null;
+            const value = self.aegis_storage[self.aegis_head];
+            self.advance();
+            return value;
+        }
+        /// Moves the head to `destination`, as `pushFrom` moves; `Empty` leaves `destination` as it was.
+        pub fn popInto(self: *Self, destination: *T) PopError!void {
             move.into(T, try self.peek(), destination);
+            self.advance();
+        }
+        /// Past the head, whose value is out.
+        fn advance(self: *Self) void {
             self.aegis_head = if (self.aegis_head == self.aegis_storage.len - 1) 0 else self.aegis_head + 1;
             self.aegis_used -= 1;
         }
-        pub fn overwrite(self: *Self, value: *T, evicted: *T) bool {
+        /// Copies `value` to the tail whether or not the ring is full, and returns the head it pushed out when
+        /// it was, else null.
+        pub fn overwrite(self: *Self, value: T) ?T {
+            comptime copied(T, "overwrite", "overwriteFrom");
+            const evicted: ?T = if (self.isFull()) self.pop() else null;
+            self.push(value) catch assert.never("eviction or nonfull admission leaves one free slot");
+            return evicted;
+        }
+        /// `overwrite` by pointer, for any `T`: on full, the head moves to `evicted`; otherwise `evicted` stays as
+        /// it was. Returns whether one was evicted. `value` and `evicted` lie outside the ring's storage.
+        pub fn overwriteFrom(self: *Self, value: *T, evicted: *T) bool {
             const full = self.aegis_used == self.aegis_storage.len;
-            if (full) self.pop(evicted) catch assert.never("a full nonzero ring has a live head");
-            self.push(value) catch assert.never("eviction or nonfull admission leaves a free slot");
+            if (full) self.popInto(evicted) catch assert.never("a full nonzero ring has a live head");
+            self.pushFrom(value) catch assert.never("eviction or nonfull admission leaves one free slot");
             return full;
         }
         /// OOM preserves owners, cursors and borrows. Successful reserve linearizes FIFO storage.
@@ -286,7 +395,7 @@ pub fn RingBuffer(comptime T: type) type {
         pub fn clear(self: *Self, comptime cleanup: fn (*T) void) void {
             while (self.aegis_used != 0) {
                 var value: T = undefined;
-                self.pop(&value) catch assert.never("the loop's condition proves a live head");
+                self.popInto(&value) catch assert.never("the loop's condition proves a live head");
                 cleanup(&value);
             }
         }

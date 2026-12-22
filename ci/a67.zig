@@ -139,8 +139,7 @@ pub fn condition(comptime wrapped: bool, io: Io, changed: if (wrapped) *a.Condit
 }
 pub fn array(comptime wrapped: bool, owner: if (wrapped) *a.bounded.Array(u64, 3) else *DirectArray, input: u64) bool {
     if (wrapped) {
-        var value = input;
-        owner.append(&value) catch return false;
+        owner.append(input) catch return false;
         return true;
     }
     if (owner.used == 3) return false;
@@ -150,8 +149,7 @@ pub fn array(comptime wrapped: bool, owner: if (wrapped) *a.bounded.Array(u64, 3
 }
 pub fn queue(comptime wrapped: bool, owner: if (wrapped) *a.bounded.Ring(u64, 3) else *DirectQueue, input: u64) bool {
     if (wrapped) {
-        var value = input;
-        owner.push(&value) catch return false;
+        owner.push(input) catch return false;
         return true;
     }
     if (owner.used == 3) return false;
@@ -161,8 +159,7 @@ pub fn queue(comptime wrapped: bool, owner: if (wrapped) *a.bounded.Ring(u64, 3)
 }
 pub fn buffer(comptime wrapped: bool, owner: if (wrapped) *a.bounded.Buffer(u64) else *DirectBuffer, input: u64) bool {
     if (wrapped) {
-        var value = input;
-        owner.append(&value) catch return false;
+        owner.append(input) catch return false;
         return true;
     }
     if (owner.used == owner.storage.len) return false;
@@ -229,8 +226,7 @@ pub fn ordered(comptime wrapped: bool, io: Io, owner: if (wrapped) *Ordered else
 
 pub fn ringBuffer(comptime wrapped: bool, owner: if (wrapped) *a.bounded.RingBuffer(u64) else *DirectRingBuffer, input: u64) bool {
     if (wrapped) {
-        var value = input;
-        owner.push(&value) catch return false;
+        owner.push(input) catch return false;
         return true;
     }
     if (owner.used == owner.storage.len) return false;

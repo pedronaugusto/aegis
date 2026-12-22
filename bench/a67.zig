@@ -79,12 +79,10 @@ fn operation(comptime name: []const u8, comptime wrapped: bool) Operation {
                 const owner = &state.queue;
                 const admitted = c.queue(wrapped, owner, input);
                 if ((if (wrapped) owner.len() else owner.used) == 3) {
-                    var out: u64 = undefined;
-                    if (wrapped) owner.pop(&out) catch @panic("live head") else {
-                        out = owner.storage[owner.head];
-                        owner.head = if (owner.head == 2) 0 else owner.head + 1;
-                        owner.used -= 1;
-                    }
+                    if (wrapped) return owner.pop() orelse @panic("live head");
+                    const out = owner.storage[owner.head];
+                    owner.head = if (owner.head == 2) 0 else owner.head + 1;
+                    owner.used -= 1;
                     return out;
                 }
                 return @intFromBool(admitted);
@@ -104,12 +102,10 @@ fn operation(comptime name: []const u8, comptime wrapped: bool) Operation {
                 const owner = &state.ring;
                 const admitted = c.ringBuffer(wrapped, owner, input);
                 if ((if (wrapped) owner.len() else owner.used) == 3) {
-                    var out: u64 = undefined;
-                    if (wrapped) owner.pop(&out) catch @panic("live head") else {
-                        out = owner.storage[owner.head];
-                        owner.head = if (owner.head == owner.storage.len - 1) 0 else owner.head + 1;
-                        owner.used -= 1;
-                    }
+                    if (wrapped) return owner.pop() orelse @panic("live head");
+                    const out = owner.storage[owner.head];
+                    owner.head = if (owner.head == owner.storage.len - 1) 0 else owner.head + 1;
+                    owner.used -= 1;
                     return out;
                 }
                 return @intFromBool(admitted);

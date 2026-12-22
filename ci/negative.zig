@@ -94,6 +94,34 @@ const cases = [_]Case{
     \\    return @sizeOf(a.bounded.Ring(u64, 0));
     \\}
     },
+    .{ .name = "append_by_value_refuses_moveInto", .message = "declares moveInto: use appendFrom", .source =
+    \\const a = @import("aegis");
+    \\const Charge = a.bounded.Budget(u32).Reservation;
+    \\export fn bad(list: *a.bounded.Array(Charge, 2), charge: *Charge) void {
+    \\    list.append(charge.*) catch return;
+    \\}
+    },
+    .{ .name = "pop_by_value_refuses_moveInto", .message = "declares moveInto: use popInto", .source =
+    \\const a = @import("aegis");
+    \\const Charge = a.bounded.Budget(u32).Reservation;
+    \\export fn bad(list: *a.bounded.Buffer(Charge)) void {
+    \\    _ = list.pop();
+    \\}
+    },
+    .{ .name = "push_by_value_refuses_moveInto", .message = "declares moveInto: use pushFrom", .source =
+    \\const a = @import("aegis");
+    \\const Charge = a.bounded.Budget(u32).Reservation;
+    \\export fn bad(ring: *a.bounded.Ring(Charge, 2), charge: *Charge) void {
+    \\    ring.push(charge.*) catch return;
+    \\}
+    },
+    .{ .name = "overwrite_by_value_refuses_moveInto", .message = "declares moveInto: use overwriteFrom", .source =
+    \\const a = @import("aegis");
+    \\const Charge = a.bounded.Budget(u32).Reservation;
+    \\export fn bad(ring: *a.bounded.RingBuffer(Charge), charge: *Charge) void {
+    \\    _ = ring.overwrite(charge.*);
+    \\}
+    },
     .{ .name = "id_domain", .message = "expected type", .source =
     \\const a = @import("aegis");
     \\const A = a.id.Id(struct {}, u64);
