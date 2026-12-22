@@ -617,7 +617,8 @@ pub fn Bits(comptime Repr: type) type {
     };
 }
 
-/// Signed representations permit negative spans; unsigned conversion rejects negative input.
+/// Signed representations permit negative spans; a checked conversion to an unsigned one rejects negative input,
+/// and a clamped one gives zero.
 pub fn Duration(comptime unit: Unit, comptime Repr: type) type {
     scalar.wholeByteInteger(Repr);
     return enum(Repr) {
