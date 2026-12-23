@@ -24,6 +24,10 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
   a program to (`handle.SlotPool`, `handle.RunPool`, `handle.DenseSlotMap`, `handle.SecondaryMap`) against the std
   one it replaces, as a churn over 4096 live entries.
 
+### Removed
+
+- Breaking: `own.MustUse`: return the value itself. Zig refuses a call whose result is unused, so a caller reads it, or writes `_ =` and says why in a comment. A result that has to be released is an `own.Owned`.
+
 ### Changed
 
 - `secret.Choice.audited` is true under Zig 0.17.1 too, on the same profiles: it was false there on every target,

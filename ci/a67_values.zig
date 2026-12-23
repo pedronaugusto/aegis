@@ -5,7 +5,6 @@ const a = @import("aegis");
 fn cleanup(_: *u64) void {}
 comptime {
     if (builtin.optimize != .debug) {
-        std.debug.assert(@sizeOf(a.own.MustUse(u64, "read")) == @sizeOf(u64));
         std.debug.assert(@sizeOf(a.InitContext) == 0);
         std.debug.assert(@sizeOf(a.Order(&.{.{ .name = "root" }}).Context) == 0);
     }
@@ -31,9 +30,6 @@ export fn pure(seed: u64) u64 {
     reservation.release();
     var owner = a.own.Owned(u64, cleanup).init(output);
     owner.take(&output);
-    var outcome = a.own.MustUse(u64, "read").init(output);
-    outcome.take(&output);
-    outcome.deinit();
     var confined = a.Confined(u64).init(@fromBackingInt(@intCast(1)), output);
     return confined.value(@fromBackingInt(@intCast(1))).*;
 }

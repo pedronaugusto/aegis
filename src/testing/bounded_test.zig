@@ -216,16 +216,6 @@ test "A7 owning ring eviction cleanup happens outside the container" {
     q.clear(Resource.deinit);
     try t.expectEqual(@as(usize, 2), cleaned);
 }
-test "A7 MustUse take and documented acknowledgment discharge" {
-    var outcome = own.MustUse(u32, "inspect outcome").init(7);
-    defer outcome.deinit();
-    var raw: u32 = undefined;
-    outcome.take(&raw);
-    try t.expectEqual(@as(u32, 7), raw);
-    var ignored = own.MustUse(bool, "inspect flag").init(false);
-    defer ignored.deinit();
-    ignored.acknowledge("false result intentionally ignored by this fixture");
-}
 
 test "A7 containers explicitly move bound Owned values and retain cleanup identity" {
     const O = own.Owned(Resource, Resource.deinit);

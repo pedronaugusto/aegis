@@ -16,7 +16,7 @@ pub const assert = @import("assert.zig");
 
 /// Bounded single-owner storage and explicit finite admission.
 pub const bounded = @import("bounded.zig");
-/// Static nonblocking cleanup owners and explicit result obligations.
+/// Static nonblocking cleanup owners, and whole-file reads.
 pub const own = @import("own.zig");
 /// Comptime typestate machines, staged payloads and a checked runtime transition table.
 pub const state = @import("state.zig");
@@ -150,7 +150,6 @@ pub const lint_rules = .{
         .{ .type = own.Owned, .internal = .{ .aegis_data, .aegis_state } },
         .{ .type = own.OwnedIo, .internal = .{ .aegis_data, .aegis_state } },
         .{ .type = own.Unowned, .internal = .{.aegis_handle} },
-        .{ .type = own.MustUse, .internal = .{ .aegis_data, .aegis_pending, .aegis_live } },
         .{ .type = handle.SlotPool, .internal = .{ .aegis_region, .aegis_slots, .aegis_instance, .aegis_free_head, .aegis_used, .aegis_retired } },
         .{ .type = handle.RunPool, .internal = .{ .aegis_region, .aegis_items, .aegis_free_spans, .aegis_runs } },
         .{ .type = handle.DenseSlotMap, .internal = .{ .aegis_primary, .aegis_value_region, .aegis_key_region, .aegis_values, .aegis_keys, .aegis_used } },

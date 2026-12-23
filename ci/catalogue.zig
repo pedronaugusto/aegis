@@ -281,8 +281,8 @@ pub const modules = [_]Module{
         .release = "exactly `T`",
         .always = "the static cleanup once, at `deinit`",
         .checked = "a second cleanup, and any use of an owner after its release, stop",
-        .debug = "a copy of an owner after it was bound, and an undischarged `MustUse`, stop",
-        .kernels = &.{ "a67_owned", "a67_must_use", "gaps_owned_from", "gaps_owned_io", "gaps_unowned_get" },
+        .debug = "a copy of an owner after it was bound stops",
+        .kernels = &.{ "a67_owned", "gaps_owned_from", "gaps_owned_io", "gaps_unowned_get" },
         .example = "examples/own.zig",
     },
     .{

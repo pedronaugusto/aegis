@@ -97,7 +97,6 @@ pub const rows = [_]Row{
     .{ .module = "bounded", .label = "bounded.Budget(u32).Reservation", .aegis = a.bounded.Budget(u32).Reservation, .direct = struct { budget: *anyopaque, amount: u32 }, .equal = .release },
     .{ .module = "own", .label = "own.Owned(u64, cleanup)", .aegis = a.own.Owned(u64, cleanup), .direct = u64, .equal = .unchecked },
     .{ .module = "own", .label = "own.OwnedIo(u64, cleanup)", .aegis = a.own.OwnedIo(u64, cleanupIo), .direct = u64, .equal = .unchecked },
-    .{ .module = "own", .label = "own.MustUse(u64, obligation)", .aegis = a.own.MustUse(u64, "read"), .direct = u64, .equal = .release },
     .{ .module = "own", .label = "own.Unowned(Io.File)", .aegis = a.own.Unowned(std.Io.File), .direct = std.Io.File, .equal = .every },
     .{ .module = "state", .label = "state.Machine(...).At(.idle, u64)", .aegis = Link.At(.idle, u64), .direct = u64, .equal = .release },
     .{ .module = "state", .label = "state.Machine(...).Runtime(u64)", .aegis = Link.Runtime(u64), .direct = struct { payload: u64, state: States }, .equal = .every },

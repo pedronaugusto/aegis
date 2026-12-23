@@ -243,47 +243,6 @@ fn readWhole(io: std.Io, file: std.Io.File, gpa: std.mem.Allocator, limit: units
     return if (sentinel) |s| bytes.toOwnedSliceSentinel(gpa, s) else bytes.toOwnedSlice(gpa);
 }
 
-/// Result obligation with explicit discharge, not a resource destructor.
-/// Release has no obligation tracking; omitted deinit escapes even in Debug.
-pub fn MustUse(comptime T: type, comptime obligation: []const u8) type {
-    return struct {
-        const Self = @This();
-        /// Private: take rather than copying.
-        aegis_data: T,
-        /// Private: Debug-only discharge state.
-        aegis_pending: if (diagnostics) bool else void = if (diagnostics) true else {},
-        /// Private: Debug-only teardown state.
-        aegis_live: if (diagnostics) bool else void = if (diagnostics) true else {},
-        pub fn init(value: T) Self {
-            return .{ .aegis_data = value };
-        }
-        fn check(self: *Self) void {
-            if (diagnostics) {
-                if (!self.aegis_live) @panic("own: a MustUse used after its release");
-                if (!self.aegis_pending) @panic("own: a MustUse discharged twice");
-            }
-        }
-        pub fn take(self: *Self, destination: *T) void {
-            self.check();
-            destination.* = self.aegis_data;
-            if (diagnostics) self.aegis_pending = false;
-        }
-        /// Non-resource results only. A static public reason documents intentional discard.
-        pub fn acknowledge(self: *Self, comptime reason: []const u8) void {
-            if (reason.len == 0) @compileError("acknowledge requires a reason");
-            self.check();
-            if (diagnostics) self.aegis_pending = false;
-        }
-        pub fn deinit(self: *Self) void {
-            if (diagnostics) {
-                if (!self.aegis_live) @panic("own: a MustUse released twice");
-                if (self.aegis_pending) @panic(obligation);
-                self.aegis_live = false;
-            }
-        }
-    };
-}
-
 test "a file and a directory are owned as own.File and own.Dir, each closed once by its deinit" {
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});

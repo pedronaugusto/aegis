@@ -67,12 +67,6 @@ export fn baselineA67Owned(owner: *c.DirectOwned, fail: bool) void {
 export fn wrapperA67Owned(owner: *c.Owned, fail: bool) void {
     return c.owned(true, owner, fail);
 }
-export fn baselineA67MustUse(owner: *u64, destination: *u64) void {
-    return c.mustUse(false, owner, destination);
-}
-export fn wrapperA67MustUse(owner: *c.MustUse, destination: *u64) void {
-    return c.mustUse(true, owner, destination);
-}
 export fn baselineA67Confined(owner: *c.DirectConfined, identity: a.TaskIdentity) u64 {
     return c.confined(false, owner, identity);
 }
@@ -108,8 +102,6 @@ comptime {
     std.debug.assert(@alignOf(c.DirectBudget) == @alignOf(a.bounded.Budget(u64)));
     std.debug.assert(@sizeOf(c.DirectOwned) == @sizeOf(c.Owned));
     std.debug.assert(@alignOf(c.DirectOwned) == @alignOf(c.Owned));
-    std.debug.assert(@sizeOf(u64) == @sizeOf(c.MustUse));
-    std.debug.assert(@alignOf(u64) == @alignOf(c.MustUse));
     std.debug.assert(@sizeOf(c.DirectConfined) == @sizeOf(a.Confined(u64)));
     std.debug.assert(@alignOf(c.DirectConfined) == @alignOf(a.Confined(u64)));
     std.debug.assert(@sizeOf(c.DirectMutex) == @sizeOf(c.Ordered));

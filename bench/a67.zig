@@ -7,7 +7,7 @@ const builtin = @import("builtin");
 const Io = std.Io;
 const samples = 16;
 const rounds = 100000;
-const names = [_][]const u8{ "mutex", "rw_read", "rw_write", "once_ready", "once_cold", "condition", "array", "queue", "buffer", "ring_buffer", "limit", "budget", "owned", "must_use", "confined", "ordered" };
+const names = [_][]const u8{ "mutex", "rw_read", "rw_write", "once_ready", "once_cold", "condition", "array", "queue", "buffer", "ring_buffer", "limit", "budget", "owned", "confined", "ordered" };
 fn State(comptime wrapped: bool) type {
     return struct {
         const Self = @This();
@@ -122,17 +122,6 @@ fn operation(comptime name: []const u8, comptime wrapped: bool) Operation {
                     c.owned(false, &owner, input % 2 == 0);
                 }
                 return state.output;
-            }
-            if (comptime std.mem.eql(u8, name, "must_use")) {
-                var destination: u64 = undefined;
-                if (wrapped) {
-                    var owner = c.MustUse.init(input);
-                    c.mustUse(true, &owner, &destination);
-                } else {
-                    var owner = input;
-                    c.mustUse(false, &owner, &destination);
-                }
-                return destination;
             }
             if (comptime std.mem.eql(u8, name, "confined")) return c.confined(wrapped, &state.confined, @fromBackingInt(@intCast(1)));
             if (comptime std.mem.eql(u8, name, "ordered")) return c.ordered(wrapped, io, &state.ordered) catch 0;

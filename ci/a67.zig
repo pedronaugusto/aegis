@@ -40,7 +40,6 @@ pub const Owned = a.own.Owned(Payload, cleanup);
 /// The owner written by hand: its payload, and in Debug and ReleaseSafe the live flag that stops a
 /// second release or a use after one, as `own.Owned` keeps it.
 pub const DirectOwned = struct { payload: Payload, live: if (checked) bool else void };
-pub const MustUse = a.own.MustUse(u64, "inspect result");
 pub const Policy = a.Order(&.{.{ .name = "root" }});
 pub const Ordered = Policy.Ordered(a.BlockingGuarded(u64), 0);
 
@@ -197,12 +196,6 @@ pub fn owned(comptime wrapped: bool, owner: if (wrapped) *Owned else *DirectOwne
         if (checked and !owner.live) @panic("own: an owner used after its release");
         owner.payload.value +%= 1;
     }
-}
-pub fn mustUse(comptime wrapped: bool, owner: if (wrapped) *MustUse else *u64, destination: *u64) void {
-    if (wrapped) {
-        owner.take(destination);
-        owner.deinit();
-    } else destination.* = owner.*;
 }
 pub fn confined(comptime wrapped: bool, owner: if (wrapped) *a.Confined(u64) else *DirectConfined, identity: a.TaskIdentity) u64 {
     if (wrapped) {
