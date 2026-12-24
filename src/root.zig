@@ -125,6 +125,7 @@ pub const lint_rules = .{
         .{ .type = Pulse, .internal = .{.aegis_generation} },
         .{ .type = Confined, .internal = .{ .aegis_data, .aegis_owner } },
         .{ .type = Shared, .internal = .{ .aegis_block, .aegis_live } },
+        .{ .type = SharedIo, .internal = .{ .aegis_block, .aegis_live } },
         .{ .type = Atomic, .internal = .{.aegis_cell} },
         .{ .type = InitContext, .internal = .{ .aegis_owners, .aegis_used } },
         .{ .type = .{ .generic = Order, .member = .Context }, .internal = .{ .aegis_stack, .aegis_used, .aegis_suspended } },

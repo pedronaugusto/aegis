@@ -58,6 +58,7 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 - An empty slice streamed through `flat`'s builder takes the same bytes `write` gives it, so an image that ends in an empty list of 8- or 16-byte-aligned elements verifies.
 - `flat.Flat` lays out an enum of one member and a union of one variant, whose tags take no bytes: a type that held one did not compile.
 - A `flat` builder used after its `end` stops the program in every build, the root's too. The root's took the call, and what it appended or set was not in the image.
+- `lint_rules` lists `SharedIo`'s internal fields as it lists `Shared`'s, so a linter that reads them reports a cast or a field access into either.
 - A sentinel-terminated array read from a `flat` image, by `get` or `materialize`, holds its sentinel.
 
 ## [0.5.2] - 2026-12-20
