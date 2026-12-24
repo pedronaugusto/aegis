@@ -45,6 +45,11 @@ fn advance(state: u64) u64 {
     return state *% 6364136223846793005 +% 1442695040888963407;
 }
 
+/// The live entry these bits of the stream name.
+fn entry(bits: u64) usize {
+    return @intCast(bits % live); // safe: below `live`
+}
+
 noinline fn measure(comptime wrapped: bool, comptime name: []const u8, io: Io, count: usize) !f64 {
     const gpa = std.heap.smp_allocator;
     if (comptime std.mem.eql(u8, name, "memory_pool")) return if (wrapped) slotPool(io, count) else memoryPool(gpa, io, count);
@@ -72,11 +77,11 @@ fn memoryPool(gpa: std.mem.Allocator, io: Io, count: usize) !f64 {
     const start = Io.Clock.awake.now(io);
     for (0..count) |i| {
         stream = advance(stream);
-        const out = (stream >> 20) % live;
+        const out = entry(stream >> 20);
         pool.destroy(items[out]);
         items[out] = try pool.create(gpa);
         items[out].* = i;
-        accumulator +%= items[(stream >> 40) % live].*;
+        accumulator +%= items[entry(stream >> 40)].*;
     }
     return perOp(io, start, count, accumulator);
 }
@@ -91,10 +96,10 @@ fn slotPool(io: Io, count: usize) !f64 {
     const start = Io.Clock.awake.now(io);
     for (0..count) |i| {
         stream = advance(stream);
-        const out = (stream >> 20) % live;
+        const out = entry(stream >> 20);
         pool.free(items[out]);
         items[out] = try pool.alloc(i);
-        accumulator +%= pool.get(items[(stream >> 40) % live]).*;
+        accumulator +%= pool.get(items[entry(stream >> 40)]).*;
     }
     return perOp(io, start, count, accumulator);
 }
@@ -115,11 +120,11 @@ fn allocatedRuns(gpa: std.mem.Allocator, io: Io, count: usize) !f64 {
     const start = Io.Clock.awake.now(io);
     for (0..count) |i| {
         stream = advance(stream);
-        const out = (stream >> 20) % live;
+        const out = entry(stream >> 20);
         gpa.free(runs[out]);
         runs[out] = try gpa.alloc(u32, runLength(stream));
         runs[out][0] = @truncate(i);
-        accumulator +%= runs[(stream >> 40) % live][0];
+        accumulator +%= runs[entry(stream >> 40)][0];
     }
     return perOp(io, start, count, accumulator);
 }
@@ -138,11 +143,11 @@ fn runPool(io: Io, count: usize) !f64 {
     const start = Io.Clock.awake.now(io);
     for (0..count) |i| {
         stream = advance(stream);
-        const out = (stream >> 20) % live;
+        const out = entry(stream >> 20);
         pool.free(runs[out]);
         runs[out] = try pool.alloc(runLength(stream));
         pool.slice(runs[out])[0] = @truncate(i);
-        accumulator +%= pool.slice(runs[(stream >> 40) % live])[0];
+        accumulator +%= pool.slice(runs[entry(stream >> 40)])[0];
     }
     return perOp(io, start, count, accumulator);
 }
@@ -162,12 +167,12 @@ fn idMap(gpa: std.mem.Allocator, io: Io, count: usize) !f64 {
     const start = Io.Clock.awake.now(io);
     for (0..count) |i| {
         stream = advance(stream);
-        const out = (stream >> 20) % live;
+        const out = entry(stream >> 20);
         _ = map.remove(ids[out]);
         ids[out] = next;
         try map.put(gpa, next, @splat(i));
         next += 1;
-        accumulator +%= map.getPtr(ids[(stream >> 40) % live]).?[0];
+        accumulator +%= map.getPtr(ids[entry(stream >> 40)]).?[0];
     }
     return perOp(io, start, count, accumulator);
 }
@@ -185,12 +190,12 @@ fn denseMap(io: Io, count: usize) !f64 {
     const start = Io.Clock.awake.now(io);
     for (0..count) |i| {
         stream = advance(stream);
-        const out = (stream >> 20) % live;
+        const out = entry(stream >> 20);
         var gone: Value = undefined;
         try map.remove(keys[out], &gone);
         var value: Value = @splat(i);
         keys[out] = try map.insert(&value);
-        accumulator +%= (try map.get(keys[(stream >> 40) % live]))[0];
+        accumulator +%= (try map.get(keys[entry(stream >> 40)]))[0];
     }
     return perOp(io, start, count, accumulator);
 }
@@ -217,13 +222,13 @@ fn keyedMap(gpa: std.mem.Allocator, io: Io, count: usize) !f64 {
     const start = Io.Clock.awake.now(io);
     for (0..count) |i| {
         stream = advance(stream);
-        const out = (stream >> 20) % live;
+        const out = entry(stream >> 20);
         var gone: u32 = undefined;
         try keys.remove(held[out], &gone);
         _ = map.remove(held[out]);
         held[out] = try keys.insert(&gone);
         try map.put(gpa, held[out], i);
-        accumulator +%= map.get(held[(stream >> 40) % live]).?;
+        accumulator +%= map.get(held[entry(stream >> 40)]).?;
     }
     return perOp(io, start, count, accumulator);
 }
@@ -242,7 +247,7 @@ fn secondaryMap(gpa: std.mem.Allocator, io: Io, count: usize) !f64 {
     const start = Io.Clock.awake.now(io);
     for (0..count) |i| {
         stream = advance(stream);
-        const out = (stream >> 20) % live;
+        const out = entry(stream >> 20);
         var gone: u32 = undefined;
         try keys.remove(held[out], &gone);
         var old: u64 = undefined;
@@ -250,7 +255,7 @@ fn secondaryMap(gpa: std.mem.Allocator, io: Io, count: usize) !f64 {
         held[out] = try keys.insert(&gone);
         var value: u64 = i;
         try map.put(&keys, held[out], &value);
-        accumulator +%= (try map.get(&keys, held[(stream >> 40) % live])).*;
+        accumulator +%= (try map.get(&keys, held[entry(stream >> 40)])).*;
     }
     return perOp(io, start, count, accumulator);
 }

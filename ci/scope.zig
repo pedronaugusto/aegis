@@ -12,9 +12,23 @@ pub const Scope = Table.Scope;
 pub const Ref = a.scope.Ref(Brand, *u64);
 pub const SliceRef = a.scope.Ref(Brand, []u8);
 
+/// A slot's generation: an atomic word where the target has one of 64 bits, a plain one where it has not.
+const DirectGeneration = if (@bitSizeOf(usize) >= 64) std.atomic.Value(u64) else struct {
+    raw: u64,
+    fn init(value: u64) @This() {
+        return .{ .raw = value };
+    }
+    fn load(self: *const @This(), _: std.lang.AtomicOrder) u64 {
+        return self.raw;
+    }
+    fn store(self: *@This(), value: u64, _: std.lang.AtomicOrder) void {
+        self.raw = value;
+    }
+};
+
 /// The hand-written records: a generation per slot, a free list through the slots, and what a scope and
 /// a reference carry. Outside Debug and ReleaseSafe they are empty and a reference is a bare pointer.
-pub const DirectSlot = if (checked) struct { generation: std.atomic.Value(u64) = .init(1), next: usize = none } else struct {};
+pub const DirectSlot = if (checked) struct { generation: DirectGeneration = .init(1), next: usize = none } else struct {};
 pub const DirectTable = if (checked) struct { slots: []DirectSlot, free_head: usize, used_up: usize, open_count: usize } else struct {};
 pub const DirectScope = if (checked) struct { table: *DirectTable, index: usize, generation: u64 } else struct {};
 pub const DirectRef = if (checked) struct { ptr: *u64, slot: *const DirectSlot, generation: u64 } else struct { ptr: *u64 };

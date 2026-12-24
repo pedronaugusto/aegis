@@ -804,7 +804,7 @@ test "A7 Budget reads its maximum and charge, and reserveKeeping leaves room for
 
 const Phase = enum(u8) { idle, running, stopping, stopped };
 const Hits = a.units.Count(struct {}, u8);
-const Total = a.units.Bytes(u64);
+const Total = a.units.Bytes(u32);
 const Ticket = a.id.Id(struct {}, u32);
 
 test "A6 Atomic holds a distinct scalar whole and exchanges it without the backing integer" {

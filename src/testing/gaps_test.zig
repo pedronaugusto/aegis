@@ -419,8 +419,8 @@ test "A6 Shared concurrent retain and release run cleanup exactly once on the la
 }
 
 const Visible = struct {
-    cell: a.Guarded(u64) = .init(0),
-    seen: *std.atomic.Value(u64),
+    cell: a.Guarded(u32) = .init(0),
+    seen: *std.atomic.Value(u32),
     pub const interior_lock = true;
     fn drop(self: *Visible) void {
         self.seen.store(self.cell.teardown().*, .monotonic);
@@ -439,14 +439,14 @@ test "A6 Shared hands a self-locking payload out mutable and the last release se
     if (builtin.single_threaded) return error.SkipZigTest;
     const S = a.Shared(Visible, Visible.drop);
     comptime std.debug.assert(S.Ref == *Visible);
-    var seen: std.atomic.Value(u64) = .init(0);
+    var seen: std.atomic.Value(u32) = .init(0);
     var owner = try S.create(t.allocator, .{ .seen = &seen });
     var group: Io.Group = .init;
     defer group.cancel(t.io);
     for (0..8) |_| try group.concurrent(t.io, visibleWorker, .{owner.retain()});
     try group.await(t.io);
     owner.release();
-    try t.expectEqual(@as(u64, 8), seen.load(.monotonic));
+    try t.expectEqual(@as(u32, 8), seen.load(.monotonic));
 }
 
 /// A payload with a move of its own: the source is empty once it moved.

@@ -10,7 +10,7 @@ fn compute(calls: *std.atomic.Value(u32), table: *Squares) void {
     for (&table.values, 0..) |*value, i| value.* = @intCast(i * i);
 }
 
-fn worker(io: std.Io, squares: *aegis.Lazy(Squares), calls: *std.atomic.Value(u32), sum: *std.atomic.Value(u64)) void {
+fn worker(io: std.Io, squares: *aegis.Lazy(Squares), calls: *std.atomic.Value(u32), sum: *std.atomic.Value(u32)) void {
     // An infallible initializer: no error, and a const view, as `Squares` has no lock of its own.
     const table: *const Squares = squares.getOrInit(io, calls, compute);
     _ = sum.fetchAdd(table.values[15], .monotonic);
@@ -19,7 +19,7 @@ fn worker(io: std.Io, squares: *aegis.Lazy(Squares), calls: *std.atomic.Value(u3
 pub fn main(init: std.process.Init) !void {
     var squares = aegis.Lazy(Squares).init();
     var calls: std.atomic.Value(u32) = .init(0);
-    var sum: std.atomic.Value(u64) = .init(0);
+    var sum: std.atomic.Value(u32) = .init(0);
     var group: std.Io.Group = .init;
     defer group.cancel(init.io);
     for (0..4) |_| try group.concurrent(init.io, worker, .{ init.io, &squares, &calls, &sum });

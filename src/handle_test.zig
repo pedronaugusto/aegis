@@ -776,7 +776,7 @@ fn churnTrace(_: void, case: *shake.Case) anyerror!void {
     }
     for (0..1 << 16) |step| {
         stream = churnNext(stream);
-        const at = (stream >> 20) % live.items.len;
+        const at: usize = @intCast((stream >> 20) % live.items.len); // safe: an index of `live`
         p.free(live.items[at].run);
         used -= live.items[at].run.len;
         const run = try p.alloc(churnLength(stream));

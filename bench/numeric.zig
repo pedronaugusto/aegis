@@ -25,7 +25,7 @@ pub fn main(init: std.process.Init) !void {
         const assertion = comptime std.mem.eql(u8, name, "invariant");
         // Both successful and failing raw inputs, with a bounded success path for invariants.
         for (0..64) |i| {
-            const x: u64 = if (assertion) i else i *% 0x9e3779b97f4a7c15;
+            const x: u64 = if (assertion) i else @as(u64, i) *% 0x9e3779b97f4a7c15;
             const y: u64 = if (assertion) i + 1 else i % 65;
             if (base(x, y) != wrap(x, y)) return error.BaselineMismatch;
         }

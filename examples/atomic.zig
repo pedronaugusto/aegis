@@ -27,9 +27,9 @@ pub fn main(init: std.process.Init) !void {
     if (open.fetchAdd(.fromRaw(1), .monotonic)) |_| unreachable else |err| aegis.assert.invariant(err == error.Overflow, "a count never wraps");
     aegis.assert.invariant(open.load(.monotonic).eql(.fromRaw(std.math.maxInt(u16))), "the refused add changed nothing");
 
-    // A counter whose width cannot be reached takes the hardware add by name.
-    const events = aegis.Atomic(aegis.units.Count(Connection, u64));
-    var seen = events.init(.fromRaw(0));
-    _ = seen.fetchAddWrapping(.fromRaw(1), .monotonic);
-    aegis.assert.invariant(seen.load(.monotonic).eql(.fromRaw(1)), "the wrapping form is the plain add");
+    // A counter whose wraparound is meant takes the hardware add by name.
+    const Turn = aegis.units.Count(Connection, u32);
+    var turn = aegis.Atomic(Turn).init(.fromRaw(std.math.maxInt(u32)));
+    _ = turn.fetchAddWrapping(.fromRaw(1), .monotonic);
+    aegis.assert.invariant(turn.load(.monotonic).eql(.fromRaw(0)), "the turn after the last is the first again");
 }
