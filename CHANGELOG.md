@@ -55,7 +55,7 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 - `handle.RunPool` counts a run only once it holds its items, so a refused `alloc` or `realloc` leaves the pool as it was: retrying a size that does not fit takes no nodes, and a size that fits a free span is still served after any number of refusals.
 - `flat.Flat` finds a union's variant by its tag's name in every read, write and check, so a tag enum with values of its own (`enum(u8) { query = 1, answer = 2 }`) lays out, and `verify` checks each variant as the type `get` reads it as.
 - An empty slice streamed through `flat`'s builder takes the same bytes `write` gives it, so an image that ends in an empty list of 8- or 16-byte-aligned elements verifies.
-- `flat.Flat` lays out an enum of one member and a union of one variant, whose tags take no bytes: a type that held one did not compile.
+- `flat.Flat` lays out an enum of one member, which takes no bytes: a type that held one did not compile.
 - A `flat` builder used after its `end` stops the program in every build, the root's too. The root's took the call, and what it appended or set was not in the image.
 - `lint_rules` lists `SharedIo`'s internal fields as it lists `Shared`'s, so a linter that reads them reports a cast or a field access into either.
 - A sentinel-terminated array read from a `flat` image, by `get` or `materialize`, holds its sentinel.
