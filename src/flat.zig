@@ -416,7 +416,8 @@ fn inlineAlignOf(comptime F: type) usize {
     if (comptime variable(F)) return 4;
     return comptime switch (@typeInfo(F)) {
         .void => 1,
-        .int, .float, .bool, .@"enum" => @sizeOf(Repr(F)),
+        // An enum of one member takes no bytes, and lies anywhere.
+        .int, .float, .bool, .@"enum" => @max(1, @sizeOf(Repr(F))),
         .array => |a| inlineAlign(a.child),
         .optional => |o| inlineAlign(o.child),
         .@"struct" => headAlign(F),
@@ -750,10 +751,8 @@ const Checker = struct {
                 const n: usize = readInt(u32, c.bytes[at..].ptr);
                 const first = at + elementsOffset(F);
                 const stride = inlineSize(p.child);
-                if (stride != 0) {
-                    const total = std.math.mul(usize, n, stride) catch return error.Truncated;
-                    try c.room(first, total);
-                }
+                // Elements of no bytes too: the walk below reads at `first`.
+                try c.room(first, std.math.mul(usize, n, stride) catch return error.Truncated);
                 try c.count(n);
                 if (!plain(p.child)) for (0..n) |i| try c.inlinePart(p.child, first + i * stride, depth);
             },

@@ -106,6 +106,33 @@ test "Flat checks and reads a union's variant by its tag's name, whatever the ta
     try t.expectEqual(Message{ .id = 7 }, try v.materialize(t.allocator));
 }
 
+test "Flat lays out an enum of one member and a union of one variant, whose tags take no bytes" {
+    const Only = enum { only };
+    const One = union(enum) { text: []const u8 };
+    const Holder = struct { id: u32, kind: Only, kinds: []const Only, one: One, last: Only };
+    const value: Holder = .{ .id = 7, .kind = .only, .kinds = &.{ .only, .only, .only }, .one = .{ .text = "hi" }, .last = .only };
+    var buffer: [64]u8 align(flat.alignment) = undefined;
+    const image = try written(Holder, value, &buffer);
+    // id at 0, kinds' offset at 4 (to 12), one's at 8 (to 16); the head ends at 12. Then the count
+    // of kinds, and one's payload: its variant's offset (to 20), and the text's count and bytes.
+    try t.expectEqualSlices(u8, &.{ 7, 0, 0, 0, 8, 0, 0, 0, 8, 0, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0, 2, 0, 0, 0, 'h', 'i' }, image);
+
+    const v = try flat.Flat(Holder).verify(.init(image), limits);
+    try t.expectEqual(Only.only, v.get(.kind));
+    try t.expectEqual(@as(usize, 3), v.get(.kinds).len());
+    try t.expectEqual(Only.only, v.get(.kinds).at(2));
+    try t.expectEqualStrings("hi", v.get(.one).get(.text));
+    var arena: std.heap.ArenaAllocator = .init(t.allocator);
+    defer arena.deinit();
+    try t.expectEqualDeep(value, try v.materialize(arena.allocator()));
+    // An image cut inside its last part.
+    try t.expectError(error.Truncated, flat.Flat(Holder).verify(.init(image[0 .. image.len - 1]), limits));
+    // A slice of them as the root is its count alone.
+    const kinds = try written([]const Only, value.kinds, &buffer);
+    try t.expectEqualSlices(u8, &.{ 3, 0, 0, 0 }, kinds);
+    try t.expectEqual(@as(usize, 3), (try flat.Flat([]const Only).verify(.init(kinds), limits)).len());
+}
+
 test "Flat reads a sentinel-terminated array with its sentinel" {
     var buffer: [16]u8 align(flat.alignment) = undefined;
     const Named = struct { name: [3:0]u8 };
