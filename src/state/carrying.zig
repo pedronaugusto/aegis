@@ -41,12 +41,12 @@ pub fn Carrying(comptime M: type, comptime U: type) type {
             return .{ .value = @unionInit(U, @tagName(M.initial), payload) };
         }
 
-        /// The machine at its initial state, taking the payload from `source` by its `moveInto` when it
-        /// declares one and consuming the source, for a payload that must not exist twice.
-        pub fn initFrom(source: *Payload(M.initial)) Self {
-            var self: Self = .{ .value = @unionInit(U, @tagName(M.initial), undefined) };
+        /// Makes the machine in place at its initial state, in uninitialized storage apart from `source`:
+        /// the payload moves straight into it, by its `moveInto` when it declares one, and the source is
+        /// consumed. For a payload that must not exist twice, or that points into itself.
+        pub fn initFrom(self: *Self, source: *Payload(M.initial)) void {
+            self.value = @unionInit(U, @tagName(M.initial), undefined);
             move.into(Payload(M.initial), source, &@field(self.value, @tagName(M.initial)));
-            return self;
         }
 
         pub fn current(self: *const Self) M.State {

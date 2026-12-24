@@ -113,13 +113,15 @@ fn Owner(comptime T: type, comptime with_io: bool, comptime cleanup: if (with_io
         fn consume(self: *Self) void {
             if (checked) self.aegis_state.live = false;
         }
-        /// Takes the payload out of `source` by its `moveInto` when `T` declares one, else by assignment,
-        /// and consumes `source`. For a payload that must not exist twice, such as a Budget reservation:
-        /// `init` would copy it and leave the source able to release it again.
-        pub fn initFrom(source: *T) Self {
-            var self: Self = .{ .aegis_data = undefined };
+        /// Makes an owner in place, in uninitialized storage apart from `source`: the payload moves straight
+        /// into it, by its `moveInto` when `T` declares one, else by assignment, and `source` is consumed.
+        /// For a payload that must not exist twice, such as a Budget reservation: `init` would copy it and
+        /// leave the source able to release it again. Nothing is returned, because an owner returned by
+        /// value is a copy its payload's `moveInto` never sees: bytes a secret leaves behind, or a
+        /// payload that points into itself pointing at the frame it was built in.
+        pub fn initFrom(self: *Self, source: *T) void {
+            self.aegis_state = .{};
             moves.into(T, source, &self.aegis_data);
-            return self;
         }
         /// The one way to lend: the payload in place, for the task's use and not its release. A payload
         /// released through `*T` (a list, a map) cannot be released through `*const T`; a handle released

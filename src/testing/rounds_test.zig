@@ -96,7 +96,8 @@ test "A7 OwnedIo releases through the Io of the releaser, once, and a moved or t
 
     log = .{};
     var by_move: Handle = .{ .descriptor = 5, .log = &log };
-    var owner = Closing.initFrom(&by_move);
+    var owner: Closing = undefined;
+    owner.initFrom(&by_move);
     try t.expectEqual(@as(u32, 0), by_move.descriptor);
     owner.deinit(io);
     try t.expectEqual(@as(usize, 1), log.closed);

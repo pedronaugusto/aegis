@@ -784,7 +784,8 @@ test "A7 Owned takes a reservation by move so it releases once" {
     var budget = Budget8.init(10);
     var reservation = try budget.reserve(7);
     try t.expectEqual(@as(u8, 3), budget.remaining());
-    var owner = Held.initFrom(&reservation);
+    var owner: Held = undefined;
+    owner.initFrom(&reservation);
     // The source was consumed: the one charge belongs to the owner alone.
     if (builtin.optimize == .debug) try t.expect(!reservation.aegis_live);
     try t.expectEqual(@as(u8, 3), budget.remaining());
@@ -795,15 +796,38 @@ test "A7 Owned takes a reservation by move so it releases once" {
 test "A7 Owned init by move erases an inline secret source and keeps plain payloads by value" {
     const S = a.own.Owned(a.Secret([4]u8), secretDrop);
     var secret = a.Secret([4]u8).init(.{ 1, 2, 3, 4 });
-    var owner = S.initFrom(&secret);
+    var owner: S = undefined;
+    owner.initFrom(&secret);
     defer owner.deinit();
     try t.expectEqualSlices(u8, &.{ 1, 2, 3, 4 }, owner.borrow().expose());
     try t.expectEqualSlices(u8, &.{ 0, 0, 0, 0 }, std.mem.asBytes(&secret));
     const P = a.own.Owned(u32, plainDrop);
     var value: u32 = 9;
-    var plain = P.initFrom(&value);
+    var plain: P = undefined;
+    plain.initFrom(&value);
     defer plain.deinit();
     try t.expectEqual(@as(u32, 9), plain.borrow().*);
+}
+
+/// A payload that points into itself, which its `moveInto` aims at the storage it lands in.
+const Framed = struct {
+    bytes: [4]u8,
+    view: []u8,
+    pub fn moveInto(self: *Framed, destination: *Framed) void {
+        destination.bytes = self.bytes;
+        destination.view = &destination.bytes;
+        self.* = undefined;
+    }
+    fn drop(_: *Framed) void {}
+};
+
+test "A7 a payload that points into itself points into the owner it was moved into" {
+    var source: Framed = .{ .bytes = "abcd".*, .view = undefined };
+    var owner: a.own.Owned(Framed, Framed.drop) = undefined;
+    owner.initFrom(&source);
+    defer owner.deinit();
+    try t.expectEqual(@intFromPtr(&owner.borrow().bytes), @intFromPtr(owner.borrow().view.ptr));
+    try t.expectEqualStrings("abcd", owner.borrow().view);
 }
 
 fn secretDrop(secret: *a.Secret([4]u8)) void {

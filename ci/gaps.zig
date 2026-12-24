@@ -124,7 +124,8 @@ pub fn sharedIoRelease(comptime wrapped: bool, io: *const Io, owner: if (wrapped
 
 pub fn ownedFrom(comptime wrapped: bool, source: *Payload, fail: bool) void {
     if (wrapped) {
-        var owner = Held.initFrom(source);
+        var owner: Held = undefined;
+        owner.initFrom(source);
         defer owner.deinit();
         if (fail) return;
         owner.borrowMut().value +%= 1;

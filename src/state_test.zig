@@ -70,7 +70,8 @@ test "A10 a stage is its payload outside Debug and costs one flag inside" {
 
 test "A10 a transition moves the payload once along the declared edge" {
     var token: Token = .{ .value = 7 };
-    var idle = Link.At(.idle, Token).initFrom(&token);
+    var idle: Link.At(.idle, Token) = undefined;
+    idle.initFrom(&token);
     try t.expectEqual(@as(u32, 0xdead), token.value);
     try t.expectEqual(@as(u32, 1), idle.getConst().moves);
     var dialing: Link.At(.dialing, Token) = undefined;
@@ -363,12 +364,41 @@ test "A10 a carrying machine's planned edge commits once and is stale after the 
     try t.expectEqual(@as(u32, 4), parent.atConst(.lent).?.*);
 }
 
+/// A payload that points into itself, which its `moveInto` aims at the storage it lands in.
+const Framed = struct {
+    bytes: [4]u8,
+    view: []u8,
+    pub fn moveInto(self: *Framed, destination: *Framed) void {
+        destination.bytes = self.bytes;
+        destination.view = &destination.bytes;
+        self.* = undefined;
+    }
+};
+const Framing = union(States) { idle: Framed, dialing, open, closed };
+
+test "A10 a payload that points into itself points into the stage or machine it was moved into" {
+    var source: Framed = .{ .bytes = "abcd".*, .view = undefined };
+    var idle: Link.At(.idle, Framed) = undefined;
+    idle.initFrom(&source);
+    try t.expectEqual(@intFromPtr(&idle.get().bytes), @intFromPtr(idle.get().view.ptr));
+    try t.expectEqualStrings("abcd", idle.get().view);
+
+    source = .{ .bytes = "efgh".*, .view = undefined };
+    var link: Link.Carrying(Framing) = undefined;
+    link.initFrom(&source);
+    try t.expectEqual(States.idle, link.current());
+    const held = link.at(.idle).?;
+    try t.expectEqual(@intFromPtr(&held.bytes), @intFromPtr(held.view.ptr));
+    try t.expectEqualStrings("efgh", held.view);
+}
+
 const Carried = union(States) { idle: Token, dialing: u16, open: u64, closed };
 fn dropCarried(_: void, _: *Carried) void {}
 
 test "A10 a carrying machine's initial payload moves in by its moveInto" {
     var source: Token = .{ .value = 11 };
-    var link = Link.Carrying(Carried).initFrom(&source);
+    var link: Link.Carrying(Carried) = undefined;
+    link.initFrom(&source);
     try t.expectEqual(@as(u32, 11), link.at(.idle).?.value);
     try t.expectEqual(@as(u32, 1), link.at(.idle).?.moves);
     try t.expectEqual(@as(u32, 0xdead), source.value);

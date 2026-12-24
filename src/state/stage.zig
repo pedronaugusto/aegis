@@ -47,13 +47,13 @@ pub fn At(comptime M: type, comptime P: type, comptime s: M.State) type {
             return .{ .aegis_payload = payload };
         }
 
-        /// The first stage, taking the payload from `source` by its `moveInto` when `P` declares one and
-        /// consuming the source, for a payload that must not exist twice.
-        pub fn initFrom(source: *P) Self {
+        /// Makes the first stage in place, in uninitialized storage apart from `source`: the payload moves
+        /// straight into it, by its `moveInto` when `P` declares one, and the source is consumed. For a
+        /// payload that must not exist twice, or that points into itself.
+        pub fn initFrom(self: *Self, source: *P) void {
             if (comptime s != M.initial) @compileError("state: only the initial stage is constructed; later stages are reached by transition");
-            var self: Self = .{ .aegis_payload = undefined };
+            if (diagnostics) self.aegis_live = true;
             move.into(P, source, &self.aegis_payload);
-            return self;
         }
 
         fn check(self: *const Self) void {
