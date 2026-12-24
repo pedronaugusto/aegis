@@ -42,7 +42,10 @@ pub const VerifyError = error{
     LimitExceeded,
 };
 
-/// An image past 4 GiB, where its offsets end.
+/// What measuring and writing a whole value fails with: an image past 4 GiB, where its offsets end.
+/// A builder grows its region as it goes, so its functions fail with `Region.Error`: `LimitExceeded`
+/// for that, for the region's own limit and for parts nested past the image's depth, and
+/// `OutOfMemory` where the system refuses the region a commit.
 pub const Error = error{LimitExceeded};
 
 /// Where a builder writes: an image growing in a region's tail, which never moves.
@@ -74,11 +77,11 @@ pub const Image = struct {
         return image.tail.len() - image.start;
     }
     /// `n` zero bytes at an aligned end; returns where they start.
-    fn grow(image: *Image, align_to: usize, n: usize) Error!usize {
+    fn grow(image: *Image, align_to: usize, n: usize) Region.Error!usize {
         const at = std.mem.alignForward(usize, image.len(), align_to);
         const end = std.math.add(usize, at, n) catch return error.LimitExceeded;
         if (end >= too_big) return error.LimitExceeded;
-        @memset(image.tail.addMany(end - image.len()) catch return error.LimitExceeded, 0);
+        @memset(try image.tail.addMany(end - image.len()), 0);
         return at;
     }
 };
@@ -187,7 +190,7 @@ pub fn Flat(comptime T: type) type {
         /// Streams a `T` into `image`, part by part, when no `T` exists to write whole: a parser's.
         /// The root's builder is the first in an image. A struct or a slice streams; anything else
         /// is written whole.
-        pub fn builder(image: *Image) Error!Builder {
+        pub fn builder(image: *Image) Region.Error!Builder {
             assert.invariant(image.open == 0 and image.len() == 0, "Flat root builder on an image that has one");
             return Builder.open(image, payloadAlign(T));
         }
@@ -208,7 +211,7 @@ pub fn Flat(comptime T: type) type {
                 else => 0,
             };
 
-            fn open(image: *Image, align_to: usize) Error!Builder {
+            fn open(image: *Image, align_to: usize) Region.Error!Builder {
                 switch (@typeInfo(T)) {
                     .@"struct", .pointer => {},
                     else => @compileError("Flat streams a struct or a slice; write anything else whole: " ++ @typeName(T)),
@@ -224,7 +227,7 @@ pub fn Flat(comptime T: type) type {
                 assert.invariant(b.image.open == b.depth, "Flat builder used while a part inside it is open, or after its end");
             }
             /// Writes a field whole.
-            pub fn set(b: *Builder, comptime field: std.meta.FieldEnum(T), value: @FieldType(T, @tagName(field))) Error!void {
+            pub fn set(b: *Builder, comptime field: std.meta.FieldEnum(T), value: @FieldType(T, @tagName(field))) Region.Error!void {
                 if (@typeInfo(T) != .@"struct") @compileError("set writes a struct's field");
                 b.innermost();
                 const bit = @as(u64, 1) << @backingInt(field);
@@ -246,7 +249,7 @@ pub fn Flat(comptime T: type) type {
                 b.done |= bit;
             }
             /// Opens a variable field to stream into; the field is set when its builder ends.
-            pub fn begin(b: *Builder, comptime field: std.meta.FieldEnum(T)) Error!Flat(Payload(@FieldType(T, @tagName(field)))).Builder {
+            pub fn begin(b: *Builder, comptime field: std.meta.FieldEnum(T)) Region.Error!Flat(Payload(@FieldType(T, @tagName(field)))).Builder {
                 if (@typeInfo(T) != .@"struct") @compileError("begin opens a struct's field");
                 const F = @FieldType(T, @tagName(field));
                 if (!variable(F)) @compileError("begin opens a variable field; set writes a fixed one");
@@ -259,7 +262,7 @@ pub fn Flat(comptime T: type) type {
                 return nested;
             }
             /// Appends an element of fixed size to a slice.
-            pub fn append(b: *Builder, value: Element(T)) Error!void {
+            pub fn append(b: *Builder, value: Element(T)) Region.Error!void {
                 if (@typeInfo(T) != .pointer) @compileError("append adds to a slice");
                 if (variable(Element(T))) @compileError("a slice of variable elements is set whole");
                 b.innermost();
@@ -268,7 +271,7 @@ pub fn Flat(comptime T: type) type {
                 _ = writeInline(Element(T), value, b.image.bytes(), at, 0);
                 b.done += 1;
             }
-            pub fn appendSlice(b: *Builder, values: []const Element(T)) Error!void {
+            pub fn appendSlice(b: *Builder, values: []const Element(T)) Region.Error!void {
                 for (values) |value| try b.append(value);
             }
             /// Rewrites element `i` of the slice, one already appended: a count or an index

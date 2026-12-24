@@ -69,7 +69,7 @@ export fn flatProfileWrite(out: [*]align(a.flat.alignment) u8, room: usize, id: 
     stream(&root, node) catch return 0;
     return if (std.mem.eql(u8, image.finish(), out[0..n])) n else 0;
 }
-fn stream(root: *Nodes.Builder, node: Node) a.flat.Error!void {
+fn stream(root: *Nodes.Builder, node: Node) a.Region.Error!void {
     try root.set(.id, node.id);
     try root.set(.kind, node.kind);
     try root.set(.weight, node.weight);

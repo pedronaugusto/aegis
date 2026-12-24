@@ -264,6 +264,34 @@ test "Flat verify on generated and mutated images never reads out of bounds" {
     try shake.check(t.allocator, @as([]const []const u8, &examples), fuzzOne, .{ .cases = 512, .seed = 0xf1a7 });
 }
 
+test "Flat builder says a refused commit is OutOfMemory and a full region LimitExceeded, and goes on after either" {
+    const List = flat.Flat(struct { count: u32, words: []const u64 });
+    var region = try Region.reserve(.init(1 << 20));
+    defer region.deinit();
+    var tail = try region.tail(u8);
+    var image = try flat.Image.init(&tail, .init(4));
+    Region.testing.refuse_commit = true;
+    defer Region.testing.refuse_commit = false;
+    // Nothing is committed yet, so the first part already asks for memory.
+    try t.expectError(error.OutOfMemory, List.builder(&image));
+    Region.testing.refuse_commit = false;
+    var root = try List.builder(&image);
+    try root.set(.count, 1);
+    var words = try root.begin(.words);
+    Region.testing.refuse_commit = true;
+    var n: u64 = 0;
+    const refused = while (true) : (n += 1) words.append(n) catch |err| break err;
+    try t.expectEqual(error.OutOfMemory, refused);
+    Region.testing.refuse_commit = false;
+    const full = while (true) : (n += 1) words.append(n) catch |err| break err;
+    try t.expectEqual(error.LimitExceeded, full);
+    words.end();
+    root.end();
+    const written_words = List.view(image.finish()).get(.words);
+    try t.expectEqual(n, written_words.len);
+    for (written_words, 0..) |word, i| try t.expectEqual(@as(u64, i), word);
+}
+
 test "Flat builder rewrites an element already appended" {
     var region = try Region.reserve(.init(1 << 16));
     defer region.deinit();
