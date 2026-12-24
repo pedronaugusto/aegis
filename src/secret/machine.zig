@@ -2,6 +2,7 @@
 //! processor's timing guarantee.
 const std = @import("std");
 const builtin = @import("builtin");
+const Atomic = @import("../Atomic.zig").Atomic;
 const registers = @import("registers.zig");
 
 /// Overwrites `bytes` of stack below the caller's frame with zeros: the frames the calls it
@@ -108,18 +109,20 @@ pub const Timing = struct {
         return registers.readDit() & (1 << 24) != 0;
     }
 
-    /// The kernel's answer, asked once per process: 0 not yet asked, 1 absent, 2 present. Racing
-    /// first callers ask alike and store alike.
-    var detection: std.atomic.Value(u8) = .init(0);
+    /// What the kernel answered. Open, so reading the byte back is no tag check.
+    const Detection = enum(u8) { unasked, absent, present, _ };
+
+    /// The kernel's answer, asked once per process. Racing first callers ask alike and store alike.
+    var detection: Atomic(Detection) = .init(.unasked);
 
     fn detected() bool {
         switch (detection.load(.monotonic)) {
-            1 => return false,
-            2 => return true,
-            else => {},
+            .absent => return false,
+            .present => return true,
+            .unasked, _ => {},
         }
         const present = registers.hwcap() & registers.hwcap_dit != 0;
-        detection.store(if (present) 2 else 1, .monotonic);
+        detection.store(if (present) .present else .absent, .monotonic);
         return present;
     }
 };

@@ -53,7 +53,7 @@ test "A12 ending a scope moves its generation on and a reopened slot hands out t
     const fresh = second.ref(&value);
     try t.expect(live(fresh));
     try stale(old);
-    if (checked) try t.expectEqual(old.aegis_generation + 1, fresh.aegis_generation);
+    if (checked) try t.expectEqual(old.aegis_generation.next(), fresh.aegis_generation);
     second.end();
     try stale(fresh);
 }
@@ -107,7 +107,7 @@ test "A12 a slot that used every generation retires and the table reports exhaus
     var storage: [2]Requests.Slot = undefined;
     var table = Requests.init(&storage);
     defer table.deinit();
-    storage[0].generation.store(std.math.maxInt(u64) - 1, .monotonic);
+    storage[0].generation.store(@fromBackingInt(std.math.maxInt(u64) - 1), .monotonic);
     const last = try table.open(); // slot 0 hands out its last usable generation
     const other = try table.open();
     var value: u8 = 0;
@@ -119,7 +119,7 @@ test "A12 a slot that used every generation retires and the table reports exhaus
     other.end();
     const only = try table.open();
     only.end();
-    storage[1].generation.store(std.math.maxInt(u64) - 1, .monotonic);
+    storage[1].generation.store(@fromBackingInt(std.math.maxInt(u64) - 1), .monotonic);
     const retiring = try table.open();
     retiring.end();
     try t.expectError(error.Exhausted, table.open());

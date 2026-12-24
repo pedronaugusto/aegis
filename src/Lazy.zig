@@ -1,6 +1,7 @@
 //! Leaf initialization under the election mutex, with no task context and the initializer's own errors.
 const std = @import("std");
 const Io = std.Io;
+const Atomic = @import("Atomic.zig").Atomic;
 const interior = @import("interior.zig");
 
 /// The first caller initializes `T` in place while later callers wait for it; every caller then reads the
@@ -15,11 +16,12 @@ const interior = @import("interior.zig");
 pub fn Lazy(comptime T: type) type {
     return struct {
         const Self = @This();
-        const State = enum(u8) { empty, ready };
+        // Open, so reading the word back is no tag check: only these two are ever stored.
+        const State = enum(u8) { empty, ready, _ };
         /// The pointer handed out: mutable only for a type that locks itself.
         pub const Ref = interior.Handout(T);
         /// Private: publication state; the ready fast path reads it with acquire.
-        aegis_state: std.atomic.Value(State) = .init(.empty),
+        aegis_state: Atomic(State) = .init(.empty),
         /// Private: serializes elections and holds the initializer.
         aegis_mutex: Io.Mutex = .init,
         /// Private: initialized only in ready, never moved after a successful initializer.

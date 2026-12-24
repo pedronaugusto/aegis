@@ -18,6 +18,7 @@
 //! by one runner at a time.
 const std = @import("std");
 const builtin = @import("builtin");
+const Atomic = @import("Atomic.zig").Atomic;
 
 /// A point as a driver is handed it: its enum's type name and its tag.
 pub const Point = struct {
@@ -44,7 +45,7 @@ pub const Driver = struct {
 };
 
 /// The one driver slot; ci/codegen.zig looks for its name in builds outside a test.
-var points_driver_slot: std.atomic.Value(?*const Driver) = .init(null);
+var points_driver_slot: Atomic(?*const Driver) = .init(null);
 
 /// Installs `driver` until `uninstall`. A driver already installed is a second runner at once,
 /// refused.

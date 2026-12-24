@@ -32,7 +32,7 @@ pub fn Ref(comptime Brand: type, comptime P: type) type {
         /// Private: the creator's record of the scope; checked builds only.
         aegis_slot: if (checked) *const slot.Slot else void,
         /// Private: the generation the scope had when this was made; checked builds only.
-        aegis_generation: if (checked) u64 else void,
+        aegis_generation: if (checked) slot.Generation else void,
 
         /// The pointer, valid until the scope ends. Debug and ReleaseSafe stop the program if it already has.
         /// The raw pointer carries no check: use it now and do not keep it.

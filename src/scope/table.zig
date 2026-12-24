@@ -71,7 +71,7 @@ fn ScopeOf(comptime Brand: type) type {
         /// Private: this scope's slot in the table; checked builds only.
         aegis_index: if (checked) usize else void,
         /// Private: the generation this scope holds; checked builds only.
-        aegis_generation: if (checked) u64 else void,
+        aegis_generation: if (checked) slot.Generation else void,
 
         /// This scope's record, after checking the scope has not ended.
         fn record(self: Self, comptime message: []const u8) *slot.Slot {
@@ -99,10 +99,10 @@ fn ScopeOf(comptime Brand: type) type {
         pub fn end(self: Self) void {
             if (!checked) return;
             const ending = self.record("scope ended twice");
-            const next_generation = self.aegis_generation + 1;
+            const next_generation = self.aegis_generation.next();
             ending.generation.store(next_generation, .monotonic);
             self.aegis_table.aegis_open_count -= 1;
-            if (next_generation == slot.retired) {
+            if (next_generation == .retired) {
                 self.aegis_table.aegis_used_up += 1;
             } else {
                 ending.next = self.aegis_table.aegis_free_head;

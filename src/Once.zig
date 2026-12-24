@@ -1,6 +1,7 @@
 //! Stable-destination initialization with acquire/release publication and retry.
 const std = @import("std");
 const builtin = @import("builtin");
+const Atomic = @import("Atomic.zig").Atomic;
 const Condition = @import("Condition.zig");
 const diagnostics = builtin.optimize == .debug;
 
@@ -34,9 +35,10 @@ pub const InitContext = struct {
 pub fn Once(comptime T: type) type {
     return struct {
         const Self = @This();
-        const State = enum(u32) { empty, running, ready };
+        // Open, so reading the word back is no tag check: only these three are ever stored.
+        const State = enum(u32) { empty, running, ready, _ };
         /// Private: publication state, ready fast path requires acquire.
-        aegis_state: std.atomic.Value(State) = .init(.empty),
+        aegis_state: Atomic(State) = .init(.empty),
         /// Private: serializes elections, never held over external initializer/cleanup.
         aegis_mutex: std.Io.Mutex = .init,
         /// Private: bounded registry of initialization waiters.
@@ -79,6 +81,7 @@ pub fn Once(comptime T: type) type {
                             error.Canceled, error.WaiterLimit => |e| return e,
                         }
                     },
+                    _ => unreachable, // unreachable: only the three states are ever stored.
                 }
             }
             self.aegis_state.store(.running, .monotonic);

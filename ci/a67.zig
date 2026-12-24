@@ -6,7 +6,7 @@ const Io = std.Io;
 pub const DirectCondition = @import("DirectCondition.zig");
 pub const DirectMutex = struct { mutex: Io.Mutex = .init, data: u64 };
 pub const DirectRw = struct { lock: Io.RwLock = .init, admitted: std.atomic.Value(usize) = .init(0), limit: usize = 65535, data: u64 };
-pub const DirectOnce = struct { state: std.atomic.Value(enum(u32) { empty, running, ready }) = .init(.empty), mutex: Io.Mutex = .init, changed: DirectCondition = .{}, data: u64 = undefined };
+pub const DirectOnce = struct { state: std.atomic.Value(enum(u32) { empty, running, ready, _ }) = .init(.empty), mutex: Io.Mutex = .init, changed: DirectCondition = .{}, data: u64 = undefined };
 pub const DirectArray = struct { storage: [3]u64 = undefined, used: usize = 0 };
 pub const DirectQueue = struct {
     storage: [3]u64 = undefined,
@@ -113,6 +113,7 @@ pub fn onceCold(comptime wrapped: bool, io: Io, owner: if (wrapped) *a.Once(u64)
                     error.Canceled, error.WaiterLimit => |e| return e,
                 }
             },
+            _ => unreachable,
         }
     }
     owner.state.store(.running, .monotonic);
