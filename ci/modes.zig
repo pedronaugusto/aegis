@@ -68,6 +68,7 @@ pub const cases = [_]Case{
     .{ .module = "flat", .name = "flat-set-twice", .when = .always, .message = "Flat field set twice", .run = flatSetTwice },
     .{ .module = "flat", .name = "flat-put-past", .when = .always, .message = "Flat element put past what was appended", .run = flatPutPast },
     .{ .module = "flat", .name = "flat-inner-open", .when = .always, .message = "Flat builder used while a part inside it is open", .run = flatInnerOpen },
+    .{ .module = "flat", .name = "flat-after-end", .when = .always, .message = "Flat builder used while a part inside it is open, or after its end", .run = flatAfterEnd },
     .{ .module = "parts", .name = "parts-repeat-past", .when = .always, .message = "parts.Repeat read past its length", .run = partsRepeatPast },
 };
 
@@ -481,6 +482,17 @@ fn flatInnerOpen(_: std.process.Init) !void {
             try root.set(.a, 1);
         }
     }.run);
+}
+
+fn flatAfterEnd(_: std.process.Init) !void {
+    var r = try region();
+    defer r.deinit();
+    var tail = try r.tail(u8);
+    var image = try a.flat.Image.init(&tail, .init(4));
+    var root = try a.flat.Flat([]const u32).builder(&image);
+    try root.append(1);
+    root.end();
+    try root.append(2);
 }
 
 fn flatPutPast(_: std.process.Init) !void {

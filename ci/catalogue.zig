@@ -321,7 +321,7 @@ pub const modules = [_]Module{
         .required = .{ .rule = "A014" },
         .names = &.{"flat"},
         .release = "an image is its bytes, a view one pointer; a read is a load at a constant offset plus one relative add",
-        .always = "verify refuses an image whose offsets, counts, tags, values or alignment break the layout, or that passes its limits; an image past 4 GiB is `LimitExceeded`; a union read as a variant it does not hold, an element past its slice or put past what was appended, a field set twice, a builder used while a part inside it is open and one ended with a field unset stop",
+        .always = "verify refuses an image whose offsets, counts, tags, values or alignment break the layout, or that passes its limits; an image past 4 GiB is `LimitExceeded`; a union read as a variant it does not hold, an element past its slice or put past what was appended, a field set twice, a builder used while a part inside it is open or after its end and one ended with a field unset stop",
         .kernels = &.{ "flat_get", "flat_nested" },
         .example = "examples/flat.zig",
     },

@@ -200,10 +200,13 @@ pub fn Flat(comptime T: type) type {
             image: *Image,
             /// Private: where the payload starts.
             at: usize,
-            /// Private: the builders open when this one opened, itself included.
+            /// Private: the builders open when this one opened, itself included; `ended` once it ended.
             depth: usize,
             /// Private: a struct's fields set, a slice's elements appended.
             done: u64 = 0,
+
+            /// More builders than an image ever has open, so an ended builder is never the innermost.
+            const ended = std.math.maxInt(usize);
 
             /// Every field of a struct, one bit each.
             const all: u64 = switch (@typeInfo(T)) {
@@ -294,7 +297,7 @@ pub fn Flat(comptime T: type) type {
                     else => comptime unreachable,
                 }
                 b.image.open -= 1;
-                b.depth = 0;
+                b.depth = ended;
             }
         };
     };
