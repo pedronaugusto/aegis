@@ -1,5 +1,5 @@
-//! Necessary handwritten operations paired with the
-//! reader-writer spin guard, the data-independent timing span and the stack scrub.
+//! Necessary handwritten operations paired with the reader-writer spin guard, the data-independent
+//! timing span and the stack scrub.
 const std = @import("std");
 const builtin = @import("builtin");
 const a = @import("aegis");

@@ -161,7 +161,7 @@ fn longestWritten(comptime T: type) usize {
     var raw: R = std.math.minInt(R);
     while (true) : (raw += 1) {
         var w: std.Io.Writer = .fixed(&buffer);
-        T.fromRaw(raw).format(&w) catch unreachable; // unreachable: A3 holds that max_text_len fits every value's text
+        T.fromRaw(raw).format(&w) catch unreachable; // unreachable: another test holds that max_text_len fits every value's text
         longest = @max(longest, w.buffered().len);
         if (raw == std.math.maxInt(R)) return longest;
     }

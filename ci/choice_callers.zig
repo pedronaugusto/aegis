@@ -1,4 +1,4 @@
-//! Enclosing callers of the Choice kernels: real c1 byte/limb/table/padding shapes, plus later MAC verdict shape.
+//! Enclosing callers of the Choice kernels: cloak's byte/limb/table/padding shapes, plus later MAC verdict shape.
 //! These are proof fixtures; no consumer adoption or curve arithmetic proof is implied.
 const std = @import("std");
 const s = @import("aegis").secret;
@@ -55,7 +55,7 @@ pub inline fn run(comptime name: []const u8, comptime wrapped: bool, out: *[512]
         return out[0];
     }
     if (comptime std.mem.eql(u8, name, "montgomery")) {
-        // c1 Number is 128 u32 limbs; select all limbs then compare all 512 bytes.
+        // cloak's Number is 128 u32 limbs; select all limbs then compare all 512 bytes.
         for (0..128) |i| {
             const x = std.mem.readInt(u32, a[i * 4 ..][0..4], .little);
             const y = std.mem.readInt(u32, b[i * 4 ..][0..4], .little);
@@ -65,19 +65,19 @@ pub inline fn run(comptime name: []const u8, comptime wrapped: bool, out: *[512]
         return equal(wrapped, 512, out, b);
     }
     if (comptime std.mem.eql(u8, name, "curve")) {
-        // c1's fixed-window selection scans 1..15; secret digit never indexes table.
+        // cloak's fixed-window selection scans 1..15; secret digit never indexes table.
         @memset(out[0..32], 0);
         const digit: [1]u8 = .{a[0] & 15};
         inline for (1..16) |i| {
             const index: [1]u8 = .{i};
             const pick = chosen(wrapped, &digit, &index);
-            // Existing c1 selection visits fixed table indices, then cMov coordinates.
+            // cloak's selection visits fixed table indices, then cMov coordinates.
             if (wrapped) pick.selectBytes(32, out[0..32], out[0..32], b[i * 32 ..][0..32]) catch return 2 else base.selectBytes(32, pick, out[0..32], out[0..32], b[i * 32 ..][0..32]) catch return 2;
         }
         return out[0];
     }
     if (comptime std.mem.eql(u8, name, "offline")) {
-        // Full 16-byte c1 offline CBC padding accumulation before verdict release.
+        // Full 16-byte offline CBC padding accumulation before verdict release.
         const padding: [1]u8 = .{a[15]};
         const zero: [1]u8 = .{0};
         const limit: [1]u8 = .{16};

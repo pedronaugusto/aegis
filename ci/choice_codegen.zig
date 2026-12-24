@@ -26,7 +26,7 @@ pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(a);
     // The Zig to compile with, and the directory the report goes to.
     if (args.len != 3) return error.ZigAndEvidenceDirectoryRequired;
-    const destination = ".zig-cache/a5-proof";
+    const destination = ".zig-cache/choices";
     try dir.createDirPath(io, destination);
     try dir.createDirPath(io, args[2]);
     // Each mitigation's profile module, written once: the builds run side by side and read them.

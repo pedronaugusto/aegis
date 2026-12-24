@@ -4,7 +4,7 @@ const a = @import("aegis");
 const Tag = struct {};
 // C ABI profile: 8–64-bit and pointer-width integers. 128-bit reprs remain Zig types only.
 const representations = .{ u8, i8, u16, i16, u32, i32, u64, i64, usize, isize };
-// Deliberate unchecked foreign representation fixtures also run against old A3.
+// Deliberately unchecked: a foreign integer lands as it is in the scalar's storage, an enum or a struct of one field.
 fn importRepresentation(comptime T: type, value: anytype) T {
     if (comptime @typeInfo(T) == .@"enum") return @fromBackingInt(value);
     var out: T = undefined;

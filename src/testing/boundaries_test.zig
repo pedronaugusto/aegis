@@ -1,4 +1,4 @@
-//! Immutable published proof seam: cloak c1 wire/Der.Reader.next + single.
+//! Immutable published proof seam: cloak's wire/Der.Reader.next + single.
 //! https://github.com/pedronaugusto/cloak/blob/3a66309c49ab024be4e2647c9c3da4550e740ac0/src/wire/Der.zig
 //! This fixture retains the envelope checks, not certificate grammar or authentication.
 const std = @import("std");

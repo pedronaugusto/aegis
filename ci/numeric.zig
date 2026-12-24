@@ -1,4 +1,4 @@
-//! Non-elidable A3 caller workloads paired with independent checked baselines.
+//! Non-elidable caller workloads of the checked scalars paired with independent checked baselines.
 const std = @import("std");
 const a = @import("aegis");
 const Tag = struct {};

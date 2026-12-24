@@ -6,7 +6,7 @@ pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(a);
     if (args.len != 2) return error.ZigExecutableRequired;
     const dir = std.Io.Dir.cwd();
-    try dir.createDirPath(init.io, ".zig-cache/a5-negative");
+    try dir.createDirPath(init.io, ".zig-cache/choices-negative");
     const cases = .{
         .{ "const x = c.selectInt(u9, 0, 1);", "8/16/32/64-bit" },
         .{ "const x = c.selectInt(u128, 0, 1);", "8/16/32/64-bit" },
@@ -22,7 +22,7 @@ pub fn main(init: std.process.Init) !void {
     // results are then checked in the order the compiles are listed.
     var builds: std.ArrayList(Build) = .empty;
     inline for (cases, 0..) |case, i| {
-        const path = try a.print(".zig-cache/a5-negative/{d}.zig", .{i});
+        const path = try a.print(".zig-cache/choices-negative/{d}.zig", .{i});
         const code = try a.print("const std = @import(\"std\");\nconst s = @import(\"aegis\").secret;\nexport fn run(a: *const [1]u8,b: *const [1]u8) u64 {{ const c = s.equal(1,a,b); {s} std.mem.doNotOptimizeAway(x); return 0; }}\n", .{case[0]});
         try dir.writeFile(init.io, .{ .sub_path = path, .data = code });
         for ([_][]const u8{ "ReleaseSafe", "ReleaseFast" }) |mode| {
@@ -32,7 +32,7 @@ pub fn main(init: std.process.Init) !void {
     // Every build compiles the kernels; `Choice.audited` says whether it is one check-choices
     // inspects. Outside the list (a target, CPU, backend or mitigation level not checked) the
     // kernels compile and the flag is false.
-    const unaudited = ".zig-cache/a5-negative/profile.zig";
+    const unaudited = ".zig-cache/choices-negative/profile.zig";
     const body = "const s = @import(\"aegis\").secret; export fn run(a: *const [1]u8,b: *const [1]u8) u64 { return @intFromBool(s.equal(1,a,b).declassify(\"public test verdict\")); }\n";
     try dir.writeFile(init.io, .{ .sub_path = unaudited, .data = body ++ "comptime { if (s.Choice.audited) @compileError(\"unexpectedly audited\"); }\n" });
     for ([_][]const u8{ "x86-linux-musl", "wasm32-wasi", "aarch64-freestanding", "riscv64-linux-gnu" }) |target| {
@@ -41,12 +41,12 @@ pub fn main(init: std.process.Init) !void {
     try builds.append(a, try .init(a, args[1], unaudited, "x86_64-linux-gnu", "znver4", "ReleaseFast", "-fllvm", null));
     try builds.append(a, try .init(a, args[1], unaudited, "aarch64-macos", "apple_m3-sha3", "ReleaseFast", "-fllvm", null));
     try builds.append(a, try .init(a, args[1], unaudited, "x86_64-linux-gnu", "baseline", "Debug", "-fno-llvm", null));
-    const none_path = ".zig-cache/a5-negative/profile-none.zig";
+    const none_path = ".zig-cache/choices-negative/profile-none.zig";
     const none = "const std = @import(\"std\"); pub const std_options: std.Options = .{.side_channels_mitigations=.none}; ";
     try dir.writeFile(init.io, .{ .sub_path = none_path, .data = none ++ body ++ "comptime { if (s.Choice.audited) @compileError(\"unexpectedly audited\"); }\n" });
     try builds.append(a, try .init(a, args[1], none_path, "aarch64-linux-gnu", "baseline", "ReleaseFast", "-fllvm", null));
     // Each listed profile is audited.
-    const audited = ".zig-cache/a5-negative/profile-audited.zig";
+    const audited = ".zig-cache/choices-negative/profile-audited.zig";
     try dir.writeFile(init.io, .{ .sub_path = audited, .data = body ++ "comptime { if (!s.Choice.audited) @compileError(\"listed profile not audited\"); }\n" });
     for (@import("aegis").secret.audited_profiles.all) |profile| {
         try builds.append(a, try .init(a, args[1], audited, profile.target, profile.cpu, "ReleaseFast", "-fllvm", null));

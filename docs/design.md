@@ -223,7 +223,7 @@ explicit disclosure/format contracts. Native correctness tests live beside
 the package's tests; `zig build bench` owns the manual paired measurements.
 CI compiles benchmarks and does not gate on timing.
 
-Fixtures preserve the c1 Montgomery limb count, fixed-window table scan and
+Fixtures preserve cloak's Montgomery limb count, fixed-window table scan and
 completed offline padding-verdict shapes. They prove aegis composition at
 those seams, not the entire curve, modular arithmetic or CBC cipher. The MAC/
 Finished fixture is a caller's shape too. Choice does not own or erase its inputs;

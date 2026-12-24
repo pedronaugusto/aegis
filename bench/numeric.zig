@@ -18,7 +18,7 @@ pub fn main(init: std.process.Init) !void {
     var buffer: [4096]u8 = undefined;
     var out = std.Io.File.stdout().writer(init.io, &buffer);
     const writer = &out.interface;
-    if (!smoke) try writer.print("A3 paired ns/op baseline/wrapper; samples={d} iterations={d}; callbacks align=64; ABBA/BAAB blocks; median averages both central values\n", .{ samples, iterations });
+    if (!smoke) try writer.print("numeric, paired ns/op baseline/wrapper; samples={d} iterations={d}; callbacks align=64; ABBA/BAAB blocks; median averages both central values\n", .{ samples, iterations });
     inline for (cases.names) |name| {
         const base = operation(name, false);
         const wrap = operation(name, true);
