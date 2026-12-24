@@ -52,7 +52,8 @@ pub const cases = [_]Case{
     .{ .module = "scope", .name = "ref-after-end", .when = .checked, .message = "scope used after it ended", .run = refAfterEnd },
     .{ .module = "scope", .name = "reborrow-expired", .when = .checked, .message = "scope reference used after its scope ended", .run = reborrowExpired },
     .{ .module = "scope", .name = "table-open", .when = .checked, .message = "scope table torn down with a scope still open", .run = tableOpen },
-    .{ .module = "Region", .name = "region-second-grower", .when = .checked, .message = "region pushed while a tail is open", .run = regionSecondGrower },
+    .{ .module = "Region", .name = "region-second-grower", .when = .checked, .message = "region top moved while a tail is open", .run = regionSecondGrower },
+    .{ .module = "Region", .name = "region-truncate-tail", .when = .checked, .message = "region top moved while a tail is open", .run = regionTruncateTail },
     .{ .module = "Region", .name = "region-release-twice", .when = .checked, .message = "region mark released twice", .run = regionReleaseTwice },
     .{ .module = "Region", .name = "region-release-outer", .when = .checked, .message = "region mark released twice", .run = regionReleaseOuter },
     .{ .module = "Region", .name = "region-release-tail", .when = .checked, .message = "region released with a tail open", .run = regionReleaseTail },
@@ -347,6 +348,15 @@ fn regionSecondGrower(_: std.process.Init) !void {
     var items = try r.tail(u64);
     _ = try items.append(1);
     std.mem.doNotOptimizeAway(try r.create(u64));
+}
+
+fn regionTruncateTail(_: std.process.Init) !void {
+    var r = try region();
+    defer r.deinit();
+    const below = try r.push(u8, 8);
+    // The tail is empty, so `below` still ends at the top.
+    _ = try r.tail(u64);
+    _ = r.truncate(u8, below, 1);
 }
 
 fn regionReleaseTwice(_: std.process.Init) !void {

@@ -312,7 +312,7 @@ pub const modules = [_]Module{
         .names = &.{"Region"},
         .release = "four words, as hand-written reserved bump memory; a mark is its top, a tail a region pointer and a start",
         .always = "live memory never moves; the limit and a length's overflow are errors; a commit the system refuses is `OutOfMemory` with the region unchanged; a tail never shrinks past its length",
-        .checked = "a push while a tail is open, a mark released twice, out of order or after an outer release, a release with a tail open, and a sealed tail used stop",
+        .checked = "a push or a truncate while a tail is open, a mark released twice, out of order or after an outer release, a release with a tail open, and a sealed tail used stop",
         .kernels = &.{ "region_create", "region_push", "region_append", "region_mark", "region_release", "region_scratch" },
         .example = "examples/region.zig",
     },

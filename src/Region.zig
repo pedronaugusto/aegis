@@ -110,6 +110,7 @@ pub fn extend(r: *Region, comptime T: type, items: []T, n: usize) Error![]T {
 /// Items that do not end at the top, or an `n` past them, stop the program in every build. Items of
 /// no size give nothing back: only their count shrinks.
 pub fn truncate(r: *Region, comptime T: type, items: []T, n: usize) []T {
+    r.single();
     const contract = "a region truncates only the items at its top, within them";
     assert.invariant(n <= items.len, contract);
     if (@sizeOf(T) == 0 or items.len == 0) return items[0..n];
@@ -186,7 +187,7 @@ pub fn live(r: *const Region) []u8 {
 }
 
 /// The region's one growing value, at the top: its items never move as it grows, and nothing else
-/// is pushed on the region until it is sealed (stopped in Debug and ReleaseSafe).
+/// is pushed on the region or truncated until it is sealed (stopped in Debug and ReleaseSafe).
 pub fn tail(r: *Region, comptime T: type) Error!Tail(T) {
     r.single();
     const start = try r.bump(0, @alignOf(T));
@@ -292,9 +293,9 @@ fn free(context: *anyopaque, memory: []u8, _: std.mem.Alignment, _: usize) void 
     r.top = start;
 }
 
-/// Stops a second grower while a tail is open, in Debug and ReleaseSafe.
+/// Stops anything but the tail from moving the top while one is open, in Debug and ReleaseSafe.
 inline fn single(r: *const Region) void {
-    if (checked and r.state.tail != 0) @panic("region pushed while a tail is open");
+    if (checked and r.state.tail != 0) @panic("region top moved while a tail is open");
 }
 
 /// Where `memory`, an allocation the region made, starts.

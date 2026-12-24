@@ -65,7 +65,7 @@ pub inline fn bump(r: *Direct, len: usize, alignment: usize) error{ OutOfMemory,
 }
 
 inline fn single(r: *const Direct) void {
-    if (checked and r.state.tail != 0) @panic("region pushed while a tail is open");
+    if (checked and r.state.tail != 0) @panic("region top moved while a tail is open");
 }
 
 inline fn place(r: *Direct, len: usize, alignment: usize) error{ OutOfMemory, LimitExceeded }!usize {
