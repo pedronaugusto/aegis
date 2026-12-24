@@ -122,6 +122,18 @@ const cases = [_]Case{
     \\    _ = ring.overwrite(charge.*);
     \\}
     },
+    .{ .name = "flat_target_width", .message = "Flat lays out integers of a stated width and sign", .source =
+    \\const a = @import("aegis");
+    \\export fn bad() usize {
+    \\    return @sizeOf(a.flat.Flat(struct { seconds: c_long }).View);
+    \\}
+    },
+    .{ .name = "flat_target_width_tag", .message = "Flat lays out integers of a stated width and sign", .source =
+    \\const a = @import("aegis");
+    \\export fn bad() usize {
+    \\    return @sizeOf(a.flat.Flat(struct { shape: union(enum(c_long)) { none, circle: f32 } }).View);
+    \\}
+    },
     .{ .name = "id_domain", .message = "expected type", .source =
     \\const a = @import("aegis");
     \\const A = a.id.Id(struct {}, u64);

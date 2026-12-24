@@ -301,7 +301,8 @@ pub fn Flat(comptime T: type) type {
 
 /// Refuses what has no flat form: pointers that are not slices, functions, opaque types,
 /// untagged unions, a struct of more than 64 fields (a builder tracks them in one word), and
-/// `usize` and `isize`, whose width is the target's, so one image would not read on another.
+/// the numbers whose width or sign is the target's (`usize`, `isize`, C's `long`, `char` and
+/// `long double`), a tag's integer included, so one image would not read on another.
 fn check(comptime F: type) void {
     @setEvalBranchQuota(100_000);
     comptime var seen: []const type = &.{};
@@ -312,8 +313,11 @@ fn checkIn(comptime F: type, comptime seen: *[]const type) void {
     seen.* = seen.* ++ .{F};
     switch (@typeInfo(F)) {
         .bool, .void => {},
-        .int => if (F == usize or F == isize) @compileError("Flat lays out integers of a stated width, not " ++ @typeName(F)),
-        .float => |f| if (f.bits == 80) @compileError("Flat lays out no f80"),
+        .int => switch (F) {
+            usize, isize, c_long, c_ulong, c_char => @compileError("Flat lays out integers of a stated width and sign, not " ++ @typeName(F)),
+            else => {},
+        },
+        .float => |f| if (F == c_longdouble or f.bits == 80) @compileError("Flat lays out no " ++ @typeName(F)),
         .@"enum" => |e| checkIn(e.tag_type, seen),
         .array => |a| checkIn(a.child, seen),
         .optional => |o| checkIn(o.child, seen),
@@ -326,7 +330,8 @@ fn checkIn(comptime F: type, comptime seen: *[]const type) void {
             for (s.field_types) |ft| checkIn(ft, seen);
         },
         .@"union" => |u| {
-            if (u.tag_type == null) @compileError("Flat lays out a tagged union only: " ++ @typeName(F));
+            const Tag = u.tag_type orelse @compileError("Flat lays out a tagged union only: " ++ @typeName(F));
+            checkIn(Tag, seen);
             for (u.field_types) |ft| checkIn(ft, seen);
         },
         else => @compileError("Flat lays out no " ++ @typeName(F)),
