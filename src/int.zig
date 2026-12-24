@@ -6,8 +6,9 @@ const scalar = @import("scalar.zig");
 pub const CastError = error{Overflow};
 
 /// `Value` when every `Source` converts to `Target` on every supported target, else `CastError!Value`: a conversion
-/// that cannot fail carries no error set. `usize` and `isize` count as the narrowest and widest they are anywhere, so
-/// `u32` to `usize` and `usize` to `u64` cannot fail and `u64` to `usize` can, on every target alike.
+/// that cannot fail carries no error set. `usize`, `isize`, `c_ulong` and `c_long` count as the narrowest and widest
+/// they are anywhere, so `u32` to `usize` and `usize` to `u64` cannot fail and `u64` to `usize` can, on every target
+/// alike; `c_char` counts as signed or not.
 pub fn Lifted(comptime Source: type, comptime Target: type, comptime Value: type) type {
     return if (scalar.lossless(Source, Target)) Value else CastError!Value;
 }

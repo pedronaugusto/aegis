@@ -97,18 +97,27 @@ inline fn scaled(comptime Target: type, comptime numerator: u64, comptime denomi
 /// Whether every `Source` value scaled by numerator/denominator fits `Target` under any rounding,
 /// decided from the two ranges alone. An unsigned target never takes a signed source.
 fn fits(comptime Source: type, comptime Target: type, comptime numerator: u64, comptime denominator: u64) bool {
-    if (@typeInfo(Target).int.signedness == .unsigned and @typeInfo(Source).int.signedness == .signed) return false;
     const n: comptime_int = Ratio(numerator, denominator).n;
     const d: comptime_int = Ratio(numerator, denominator).d;
     if (Source == Target and n == 1 and d == 1) return true;
-    // usize and isize are the widest as a source and the narrowest as a target that any supported target has.
-    const source_min = if (Source == isize) std.math.minInt(i64) else std.math.minInt(Source);
-    const source_max = if (Source == usize) std.math.maxInt(u64) else if (Source == isize) std.math.maxInt(i64) else std.math.maxInt(Source);
-    const target_min = if (Target == isize) std.math.minInt(i32) else std.math.minInt(Target);
-    const target_max = if (Target == usize) std.math.maxInt(u32) else if (Target == isize) std.math.maxInt(i32) else std.math.maxInt(Target);
-    const low = @divFloor(source_min * n, d);
-    const high = -@divFloor(-(source_max * n), d);
-    return low >= target_min and high <= target_max;
+    // An integer whose width or sign is the target's, as `scalar.lossless` weighs it: all it can be as a source,
+    // what it always holds as a target.
+    const From = switch (Source) {
+        usize, c_ulong => u64,
+        isize, c_long => i64,
+        c_char => i9,
+        else => Source,
+    };
+    const To = switch (Target) {
+        usize, c_ulong => u32,
+        isize, c_long => i32,
+        c_char => u7,
+        else => Target,
+    };
+    if (@typeInfo(To).int.signedness == .unsigned and @typeInfo(From).int.signedness == .signed) return false;
+    const low = @divFloor(std.math.minInt(From) * n, d);
+    const high = -@divFloor(-(std.math.maxInt(From) * n), d);
+    return low >= std.math.minInt(To) and high <= std.math.maxInt(To);
 }
 
 /// What converting a `Source` to `Target` by numerator/denominator can fail with, decided at compile
@@ -820,7 +829,7 @@ pub fn Duration(comptime unit: Unit, comptime Repr: type) type {
         /// `sec`, empty where they always do. Decided as `convert` decides, on every supported target: an `isize`
         /// or `c_long` field counts as 32 bits.
         pub fn ToTimespecError(comptime Timespec: type) type {
-            return ErrorOf(Converted(Repr, Portable(TimespecField(Timespec, "sec")), unit.nanoseconds(), Unit.second.nanoseconds(), .down));
+            return ErrorOf(Converted(Repr, TimespecField(Timespec, "sec"), unit.nanoseconds(), Unit.second.nanoseconds(), .down));
         }
         /// The span as a C `timespec` (`std.posix.timespec`, `std.c.timespec`, or any struct of integer `sec`
         /// and `nsec`), for a call that takes one (`nanosleep`, a `ppoll` or futex timeout): the whole seconds
@@ -1015,14 +1024,6 @@ fn TimespecField(comptime Timespec: type, comptime name: []const u8) type {
     const Field = @FieldType(Timespec, name);
     if (@typeInfo(Field) != .int) @compileError("a timespec's " ++ name ++ " is an integer: " ++ @typeName(Timespec) ++ "'s is " ++ @typeName(Field));
     return Field;
-}
-
-/// A C integer as its narrowest on any supported target, as `isize` already counts: `c_long` is 32 bits on
-/// Windows and 32-bit targets.
-fn Portable(comptime Int: type) type {
-    if (Int == c_long) return i32;
-    if (Int == c_ulong) return u32;
-    return Int;
 }
 
 test "max_text_len is attained: a value of each type writes exactly that many bytes" {

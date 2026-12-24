@@ -20,17 +20,26 @@ pub fn wholeByteInteger(comptime T: type) void {
     if (bits % 8 != 0 or bits > 128)
         @compileError("aegis clock and duration requires a whole-byte integer representation of at most 128 bits");
 }
-/// Whether every `Source` value converts to `Target` on every target aegis supports. `usize` and `isize` are 32 to
-/// 64 bits wide there, so they count as the widest they are as a source and the narrowest as a target: `u32` to
-/// `usize` and `usize` to `u64` cannot fail, `u64` to `usize` can, and code correct on one target compiles on all.
-/// Spelled in one body, without helper calls, because comptime calls draw on the caller's evaluation quota.
+/// Whether every `Source` value converts to `Target` on every target aegis supports. `usize`, `isize`, `c_ulong` and
+/// `c_long` are 32 to 64 bits wide there, and `c_char` is signed on some and unsigned on others, so each counts as all
+/// it can be as a source and as what it always holds as a target: `u32` to `usize` and `usize` to `u64` cannot fail,
+/// `u64` to `usize` can, and code correct on one target compiles on all. Spelled in one body, without helper calls,
+/// because comptime calls draw on the caller's evaluation quota; `units.fits` weighs its two types the same way.
 pub fn lossless(comptime Source: type, comptime Target: type) bool {
     if (Source == Target) return true;
-    const source_min = if (Source == isize) std.math.minInt(i64) else std.math.minInt(Source);
-    const source_max = if (Source == usize) std.math.maxInt(u64) else if (Source == isize) std.math.maxInt(i64) else std.math.maxInt(Source);
-    const target_min = if (Target == isize) std.math.minInt(i32) else std.math.minInt(Target);
-    const target_max = if (Target == usize) std.math.maxInt(u32) else if (Target == isize) std.math.maxInt(i32) else std.math.maxInt(Target);
-    return source_min >= target_min and source_max <= target_max;
+    const From = switch (Source) {
+        usize, c_ulong => u64,
+        isize, c_long => i64,
+        c_char => i9,
+        else => Source,
+    };
+    const To = switch (Target) {
+        usize, c_ulong => u32,
+        isize, c_long => i32,
+        c_char => u7,
+        else => Target,
+    };
+    return std.math.minInt(From) >= std.math.minInt(To) and std.math.maxInt(From) <= std.math.maxInt(To);
 }
 pub fn Bytes(comptime R: type) type {
     integer(R);

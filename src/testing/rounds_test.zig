@@ -434,6 +434,7 @@ fn ErrorsOf(comptime Result: type) type {
 }
 
 test "A3 a cast that cannot fail carries no error and the portable usize rule holds on every target" {
+    @setEvalBranchQuota(10_000);
     const cast = a.int.cast;
     // Widening and the identity are plain values.
     comptime std.debug.assert(@TypeOf(cast(u64, @as(u32, 1))) == u64);
@@ -454,6 +455,20 @@ test "A3 a cast that cannot fail carries no error and the portable usize rule ho
     comptime std.debug.assert(@TypeOf(cast(isize, @as(u32, 1))) == a.int.CastError!isize);
     comptime std.debug.assert(@TypeOf(cast(usize, @as(i8, 1))) == a.int.CastError!usize);
     comptime std.debug.assert(@TypeOf(cast(usize, @as(usize, 1))) == usize);
+    // C's long is 32 bits on Windows and 64 on most others, and its char is signed on some targets only.
+    comptime std.debug.assert(@TypeOf(cast(c_long, @as(i32, 1))) == c_long);
+    comptime std.debug.assert(@TypeOf(cast(i64, @as(c_long, 1))) == i64);
+    comptime std.debug.assert(@TypeOf(cast(c_ulong, @as(u32, 1))) == c_ulong);
+    comptime std.debug.assert(@TypeOf(cast(u64, @as(c_ulong, 1))) == u64);
+    comptime std.debug.assert(@TypeOf(cast(i16, @as(c_char, 1))) == i16);
+    comptime std.debug.assert(@TypeOf(cast(c_char, @as(u7, 1))) == c_char);
+    comptime std.debug.assert(@TypeOf(cast(c_long, @as(i64, 1))) == a.int.CastError!c_long);
+    comptime std.debug.assert(@TypeOf(cast(i32, @as(c_long, 1))) == a.int.CastError!i32);
+    comptime std.debug.assert(@TypeOf(cast(c_ulong, @as(u64, 1))) == a.int.CastError!c_ulong);
+    comptime std.debug.assert(@TypeOf(cast(u32, @as(c_ulong, 1))) == a.int.CastError!u32);
+    comptime std.debug.assert(@TypeOf(cast(u8, @as(c_char, 1))) == a.int.CastError!u8);
+    comptime std.debug.assert(@TypeOf(cast(i8, @as(c_char, 1))) == a.int.CastError!i8);
+    try t.expectEqual(@as(c_long, -7), try cast(c_long, @as(i64, -7)));
     // A comptime-known source is checked against the target range, as before.
     comptime std.debug.assert(@TypeOf(cast(u8, 255)) == a.int.CastError!u8);
     try t.expectEqual(@as(u64, 4_000_000_000), cast(u64, @as(u32, 4_000_000_000)));
@@ -462,6 +477,7 @@ test "A3 a cast that cannot fail carries no error and the portable usize rule ho
 }
 
 test "A3 unit conversions carry the errors they can have and none where every value converts" {
+    @setEvalBranchQuota(20_000);
     const U = a.units;
     const Tag = struct {};
     comptime std.debug.assert(@TypeOf(U.Count(Tag, u16).fromRaw(1).convert(u32)) == U.Count(Tag, u32));
@@ -471,6 +487,9 @@ test "A3 unit conversions carry the errors they can have and none where every va
     comptime std.debug.assert(@TypeOf(U.Bytes(u64).fromRaw(1).convert(u32)) == a.int.CastError!U.Bytes(u32));
     comptime std.debug.assert(@TypeOf(U.Bits(i8).fromRaw(1).convert(i16)) == U.Bits(i16));
     comptime std.debug.assert(@TypeOf(U.Bits(i16).fromRaw(1).convert(u16)) == a.int.CastError!U.Bits(u16));
+    comptime std.debug.assert(@TypeOf(U.Duration(.second, i32).fromRaw(1).convert(.second, c_long, .exact)) == U.Duration(.second, c_long));
+    comptime std.debug.assert(ErrorsOf(@TypeOf(U.Duration(.second, i64).fromRaw(1).convert(.second, c_long, .exact))) == error{Overflow});
+    comptime std.debug.assert(ErrorsOf(@TypeOf(U.Duration(.second, c_long).fromRaw(1).convert(.second, i32, .exact))) == error{Overflow});
     // A unit conversion: finer into a wide enough representation cannot fail, coarser can be inexact only,
     // finer into the same width can overflow only, and both together keep both.
     const Ms = U.Duration(.millisecond, i32);
