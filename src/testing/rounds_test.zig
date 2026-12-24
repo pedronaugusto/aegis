@@ -496,7 +496,7 @@ test "A3 unit conversions carry the errors they can have and none where every va
 }
 
 fn convertProperty(_: void, case: *shake.Case) anyerror!void {
-    @setEvalBranchQuota(100_000);
+    @setEvalBranchQuota(400_000);
     const U = a.units;
     const rows = .{
         .{ U.Unit.nanosecond, U.Unit.microsecond },
@@ -504,9 +504,9 @@ fn convertProperty(_: void, case: *shake.Case) anyerror!void {
         .{ U.Unit.second, U.Unit.minute },
         .{ U.Unit.day, U.Unit.second },
     };
-    inline for (.{ i32, u64 }) |Source| {
+    inline for (.{ i8, u16, i32, u64 }) |Source| {
         const value = shake.gen.int(case.source, Source);
-        inline for (.{ i16, u32, i64 }) |Target| {
+        inline for (.{ i16, u32, i64, i96, u128 }) |Target| {
             inline for (rows) |row| {
                 const from, const to = row;
                 const numerator = from.nanoseconds();

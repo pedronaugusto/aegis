@@ -615,6 +615,7 @@ test "A3 counts bytes bits durations and instants compare and test equal" {
 }
 
 test "A3 std adapters carry no error where every value converts and keep their checks where not" {
+    @setEvalBranchQuota(100_000);
     const U = a.units;
     // A nanosecond i128 holds all of std's i96 range, both ways round, so nothing can fail.
     const Wide = U.Duration(.nanosecond, i128);
@@ -631,6 +632,22 @@ test "A3 std adapters carry no error where every value converts and keep their c
     try t.expectError(error.Overflow, Ms.fromIoDuration(.max, .down));
     try t.expectError(error.Inexact, Ms.fromIoDuration(.fromNanoseconds(1), .exact));
     try t.expectEqual(@as(i64, 1), (try Ms.fromIoDuration(.fromNanoseconds(1), .up)).raw());
+    // Every narrow count of every unit widens into std's nanoseconds, down to a byte of them.
+    inline for (.{ i8, u8, i16, u16, i24, u24 }) |Narrow| {
+        inline for (@typeInfo(U.Unit).@"enum".field_names) |name| {
+            const unit = @field(U.Unit, name);
+            const Span = U.Duration(unit, Narrow);
+            comptime std.debug.assert(@TypeOf(Span.fromRaw(1).toIoDuration()) == Io.Duration);
+            const most = std.math.maxInt(Narrow);
+            try t.expectEqual(@as(i96, most) * unit.nanoseconds(), Span.fromRaw(most).toIoDuration().nanoseconds);
+            const at = U.Instant(.awake, unit, Narrow).fromRaw(most);
+            try t.expectEqual(@as(i96, most) * unit.nanoseconds(), at.toTimestamp().nanoseconds);
+            try t.expectEqual(@as(i96, most) * unit.nanoseconds(), at.toIoTimestamp().raw.nanoseconds);
+        }
+    }
+    const Millis = U.Duration(.millisecond, u32);
+    try t.expectEqual(@as(u128, 5_000_000), Millis.fromRaw(5).convert(.nanosecond, u128, .exact).raw());
+    try t.expectEqual(@as(i128, 5_000_000), Millis.fromRaw(5).convertClamped(.nanosecond, i128, .exact).raw());
     // An unsigned span cannot take a negative std duration.
     const Unsigned = U.Duration(.nanosecond, u64);
     try t.expectError(error.Overflow, Unsigned.fromIoDuration(.fromNanoseconds(-1), .exact));
