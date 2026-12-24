@@ -44,6 +44,27 @@ test "A10 the table answers every state and event exactly as the declared edges"
     try t.expectEqual(States.idle, Link.initial);
 }
 
+test "A10 dense enums of a signed or a wide tag, as one shared with C, step at run time" {
+    const Phase = enum(c_int) { idle, open, closed };
+    const Sign = enum(i8) { open, close };
+    const Wide = enum(u128) { waiting, done };
+    const Door = state.Machine(Phase, Sign, .{ .initial = .idle, .terminal = &.{.closed}, .edges = &.{
+        .{ .from = .idle, .on = .open, .to = .open },
+        .{ .from = .open, .on = .close, .to = .closed },
+    } });
+    var door = Door.Runtime(void).init({});
+    try t.expectEqual(Phase.open, (try door.step(.open)).to);
+    try t.expectError(error.IllegalEvent, door.step(.open));
+    try door.commit(try door.plan(.close));
+    try t.expectEqual(Phase.closed, door.current());
+    try t.expect(door.isTerminal());
+    const Wait = state.Machine(Wide, Sign, .{ .initial = .waiting, .terminal = &.{.done}, .edges = &.{
+        .{ .from = .waiting, .on = .close, .to = .done },
+    } });
+    var wait = Wait.Runtime(void).init({});
+    try t.expectEqual(Wide.done, (try wait.step(.close)).to);
+}
+
 /// A runtime function that moves a phase by a comptime edge, as a hand-kept decoder does.
 fn moveLink(phase: *States, comptime from: States, comptime on: Events) void {
     phase.* = Link.after(from, on);

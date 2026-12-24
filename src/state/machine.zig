@@ -32,7 +32,7 @@ fn dense(comptime T: type) bool {
 
 /// A value's position among the enum's members, at run time.
 inline fn position(comptime T: type, value: T) usize {
-    if (comptime dense(T)) return @backingInt(value);
+    if (comptime dense(T)) return @intCast(@backingInt(value)); // safe: a dense value is its position, whatever the tag's sign and width
     const values = @typeInfo(T).@"enum".field_values;
     @setEvalBranchQuota(64 + 4 * values.len);
     inline for (values, 0..) |v, i| if (@backingInt(value) == v) return i;
