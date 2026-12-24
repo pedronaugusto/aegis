@@ -953,13 +953,20 @@ pub fn Instant(comptime ClockTag: anytype, comptime unit: Unit, comptime Repr: t
             if (comptime ErrorOf(Converted(Repr, Target, unit.nanoseconds(), target.nanoseconds(), rounding)) == error{}) return Instant(ClockTag, target, Target).fromRaw(converted);
             return Instant(ClockTag, target, Target).fromRaw(try converted);
         }
-        /// Caller supplies simultaneous samples; trust/uncertainty of sampling remains theirs.
+        /// This instant on another clock, by two samples taken at once: as far from `target_sample` as it is
+        /// from `source_sample`, before it or after. Fails only where the answer itself is outside the
+        /// representation. Caller supplies simultaneous samples; trust/uncertainty of sampling remains theirs.
         /// Convert scale/representation explicitly before providing the correspondence.
         pub inline fn correspond(self: Self, source_sample: Self, target_sample: anytype) CorrespondError!@TypeOf(target_sample) {
             const Target = @TypeOf(target_sample);
             if (Target != Instant(Target.clock, unit, Repr)) @compileError("clock correspondence requires matching scale and representation");
-            const offset = try source_sample.durationTo(self);
-            return target_sample.add(offset);
+            // Two bits wider than the representation, so neither step can overflow and only the answer is checked.
+            const Across = @Int(.signed, @bitSizeOf(Repr) + 2);
+            const offset = @as(Across, @backingInt(self)) - @as(Across, @backingInt(source_sample));
+            const at = @as(Across, @backingInt(target_sample)) + offset;
+            if (at > std.math.maxInt(Repr)) return error.Overflow;
+            if (at < std.math.minInt(Repr)) return error.Underflow;
+            return Target.fromRaw(@intCast(at)); // safe: both bounds checked above
         }
         /// The instant as std's clock-free timestamp, which is what `Io.Clock.now` returns; the clock is this
         /// type's. No error and no range check when `ToTimestampError` is empty.

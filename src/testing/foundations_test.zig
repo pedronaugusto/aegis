@@ -153,6 +153,19 @@ test "A3 clock domains correspondence and Io adapters" {
     const b = try a.add(U.Duration(.millisecond, i64).fromRaw(3));
     try t.expectEqual(@as(i64, 3), (try a.durationTo(b)).raw());
     try t.expectEqual(@as(i64, 1003), (try b.correspond(a, Real.fromRaw(1000))).raw());
+    // An instant recorded before the samples were taken lies before them on the other clock, signed or not.
+    try t.expectEqual(@as(i64, 995), (try Awake.fromRaw(5).correspond(a, Real.fromRaw(1000))).raw());
+    const Up = U.Instant(.awake, .nanosecond, u64);
+    const Wall = U.Instant(.real, .nanosecond, u64);
+    const most = std.math.maxInt(u64);
+    try t.expectEqual(@as(u64, 995), (try Up.fromRaw(5).correspond(.fromRaw(10), Wall.fromRaw(1000))).raw());
+    try t.expectEqual(@as(u64, 0), (try Up.fromRaw(0).correspond(.fromRaw(most), Wall.fromRaw(most))).raw());
+    // Only an answer outside the representation fails.
+    try t.expectError(error.Underflow, Up.fromRaw(5).correspond(.fromRaw(10), Wall.fromRaw(4)));
+    try t.expectError(error.Overflow, Up.fromRaw(10).correspond(.fromRaw(5), Wall.fromRaw(most - 4)));
+    const low = std.math.minInt(i64);
+    const high = std.math.maxInt(i64);
+    try t.expectEqual(@as(i64, high), (try Awake.fromRaw(high).correspond(.fromRaw(low), Real.fromRaw(low))).raw());
     try t.expectError(error.Overflow, Awake.fromRaw(std.math.maxInt(i64)).add(U.Duration(.millisecond, i64).fromRaw(1)));
     try t.expectError(error.ClockMismatch, Awake.fromIoTimestamp(.{ .raw = .fromNanoseconds(0), .clock = .real }, .exact));
     const stamp = b.toIoTimestamp();
