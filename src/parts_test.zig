@@ -1,4 +1,5 @@
 const std = @import("std");
+const shake = @import("shakedown");
 const parts = @import("parts.zig");
 const t = std.testing;
 
@@ -192,57 +193,57 @@ test "parts: generated counts always place every part inside its block, apart an
         last: []u8,
     };
     const B = parts.Block(Mixed);
-    var prng: std.Random.DefaultPrng = .init(0x9a7c);
-    const random = prng.random();
-    for (0..2000) |_| {
-        const counts: B.Counts = .{
-            .small = random.uintLessThan(usize, 50),
-            .maybe = if (random.boolean()) random.uintLessThan(usize, 40) else null,
-            .nested = .{ .a = random.uintLessThan(usize, 30), .b = random.boolean(), .c = random.uintLessThan(usize, 70) },
-            .many = .{ .len = random.uintLessThan(usize, 6), .each = .{ .x = random.uintLessThan(usize, 20), .y = random.uintLessThan(usize, 20) } },
-            .last = random.uintLessThan(usize, 9),
-        };
-        const plan = B.plan(counts);
-        const buffer = try t.allocator.alignedAlloc(u8, .@"32", (try plan.size()).raw());
-        defer t.allocator.free(buffer);
-        const p = (try plan.fit(buffer)).parts();
-        var spans: [64][2]usize = undefined;
-        var n: usize = 0;
-        spans[n] = span(p.small);
-        n += 1;
-        spans[n] = span(std.mem.asBytes(p.one));
-        n += 1;
-        if (p.maybe) |m| {
-            try t.expectEqual(counts.maybe.?, m.len);
-            try t.expectEqual(@as(usize, 0), @intFromPtr(m.ptr) % 8);
-            spans[n] = span(m);
+    try shake.check(t.allocator, {}, struct {
+        fn property(_: void, case: *shake.Case) !void {
+            const counts: B.Counts = .{
+                .small = shake.gen.intRange(case.source, usize, 0, 49),
+                .maybe = if (shake.gen.boolean(case.source)) shake.gen.intRange(case.source, usize, 0, 39) else null,
+                .nested = .{ .a = shake.gen.intRange(case.source, usize, 0, 29), .b = shake.gen.boolean(case.source), .c = shake.gen.intRange(case.source, usize, 0, 69) },
+                .many = .{ .len = shake.gen.intRange(case.source, usize, 0, 5), .each = .{ .x = shake.gen.intRange(case.source, usize, 0, 19), .y = shake.gen.intRange(case.source, usize, 0, 19) } },
+                .last = shake.gen.intRange(case.source, usize, 0, 8),
+            };
+            const plan = B.plan(counts);
+            const buffer = try t.allocator.alignedAlloc(u8, .@"32", (try plan.size()).raw());
+            defer t.allocator.free(buffer);
+            const p = (try plan.fit(buffer)).parts();
+            var spans: [64][2]usize = undefined;
+            var n: usize = 0;
+            spans[n] = span(p.small);
             n += 1;
-        } else try t.expect(counts.maybe == null);
-        spans[n] = span(p.nested.a);
-        n += 1;
-        if (p.nested.b) |b| {
-            spans[n] = span(b);
+            spans[n] = span(std.mem.asBytes(p.one));
             n += 1;
+            if (p.maybe) |m| {
+                try t.expectEqual(counts.maybe.?, m.len);
+                try t.expectEqual(@as(usize, 0), @intFromPtr(m.ptr) % 8);
+                spans[n] = span(m);
+                n += 1;
+            } else try t.expect(counts.maybe == null);
+            spans[n] = span(p.nested.a);
+            n += 1;
+            if (p.nested.b) |b| {
+                spans[n] = span(b);
+                n += 1;
+            }
+            try t.expectEqual(counts.nested.b, p.nested.b != null);
+            try t.expectEqual(@as(usize, 0), @intFromPtr(p.nested.c.ptr) % 32);
+            spans[n] = span(p.nested.c);
+            n += 1;
+            for (0..p.many.len()) |i| {
+                const e = p.many.at(i);
+                try t.expectEqual(counts.many.each.x, e.x.len);
+                spans[n] = span(e.x);
+                n += 1;
+                spans[n] = span(e.y);
+                n += 1;
+            }
+            spans[n] = span(p.last);
+            n += 1;
+            for (spans[0..n], 0..) |a, i| {
+                try t.expect(inside(a, buffer));
+                for (spans[i + 1 .. n]) |b| try t.expect(disjoint(a, b));
+            }
         }
-        try t.expectEqual(counts.nested.b, p.nested.b != null);
-        try t.expectEqual(@as(usize, 0), @intFromPtr(p.nested.c.ptr) % 32);
-        spans[n] = span(p.nested.c);
-        n += 1;
-        for (0..p.many.len()) |i| {
-            const e = p.many.at(i);
-            try t.expectEqual(counts.many.each.x, e.x.len);
-            spans[n] = span(e.x);
-            n += 1;
-            spans[n] = span(e.y);
-            n += 1;
-        }
-        spans[n] = span(p.last);
-        n += 1;
-        for (spans[0..n], 0..) |a, i| {
-            try t.expect(inside(a, buffer));
-            for (spans[i + 1 .. n]) |b| try t.expect(disjoint(a, b));
-        }
-    }
+    }.property, .{ .cases = 2000, .seed = 0x9a7c });
 }
 
 test "parts: a nested struct's counts are the counts its parent holds for it" {

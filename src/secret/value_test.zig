@@ -59,34 +59,38 @@ test "A5 public length empty and every mismatch position" {
     }
 }
 test "A5 multi-byte endian order primary reference and adversarial classes" {
-    var prng = std.Random.DefaultPrng.init(0xa5a5);
-    const r = prng.random();
-    for (0..4000) |i| {
-        var a: [32]u8 = undefined;
-        var b: [32]u8 = undefined;
-        r.bytes(&a);
-        r.bytes(&b);
-        if (i % 4 == 0) b = a;
-        if (i % 4 == 1) {
-            a = @splat(0);
-            b = @splat(255);
+    const shake = @import("shakedown");
+    try shake.check(t.allocator, {}, struct {
+        fn property(_: void, c: *shake.Case) !void {
+            var a: [32]u8 = undefined;
+            var b: [32]u8 = undefined;
+            c.source.bytes(&a);
+            c.source.bytes(&b);
+            switch (shake.gen.enumValue(c.source, enum { equal, one_bit, extremes, apart })) {
+                .equal => b = a,
+                .one_bit => {
+                    b = a;
+                    b[shake.gen.intRange(c.source, usize, 0, 31)] ^= 0x80;
+                },
+                .extremes => {
+                    a = @splat(0);
+                    b = @splat(255);
+                },
+                .apart => {},
+            }
+            try t.expectEqual(std.mem.eql(u8, &a, &b), reveal(s.equal(32, &a, &b)));
+            inline for (.{ .big, .little }) |endian| {
+                const expected = std.crypto.timing_safe.compare(u8, &a, &b, endian);
+                const o = s.compareUnsigned(32, endian, &a, &b);
+                try t.expectEqual(expected == .lt, reveal(o.lt));
+                try t.expectEqual(expected == .eq, reveal(o.eq));
+                try t.expectEqual(expected == .gt, reveal(o.gt));
+                const x = std.mem.readInt(u256, &a, endian);
+                const y = std.mem.readInt(u256, &b, endian);
+                try t.expectEqual(x < y, reveal(o.lt));
+            }
         }
-        if (i % 4 == 2) {
-            b = a;
-            b[i % 32] ^= 0x80;
-        }
-        try t.expectEqual(std.mem.eql(u8, &a, &b), reveal(s.equal(32, &a, &b)));
-        inline for (.{ .big, .little }) |endian| {
-            const expected = std.crypto.timing_safe.compare(u8, &a, &b, endian);
-            const o = s.compareUnsigned(32, endian, &a, &b);
-            try t.expectEqual(expected == .lt, reveal(o.lt));
-            try t.expectEqual(expected == .eq, reveal(o.eq));
-            try t.expectEqual(expected == .gt, reveal(o.gt));
-            const x = std.mem.readInt(u256, &a, endian);
-            const y = std.mem.readInt(u256, &b, endian);
-            try t.expectEqual(x < y, reveal(o.lt));
-        }
-    }
+    }.property, .{ .cases = 4000, .seed = 0xa5a5 });
 }
 test "A5 integer widths signed extrema and aliases with public overlap rejection" {
     inline for (.{ u8, i8, u16, i16, u32, i32, u64, i64 }) |T| {

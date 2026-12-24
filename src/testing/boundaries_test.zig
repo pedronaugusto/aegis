@@ -2,6 +2,7 @@
 //! https://github.com/pedronaugusto/cloak/blob/3a66309c49ab024be4e2647c9c3da4550e740ac0/src/wire/Der.zig
 //! This fixture retains the envelope checks, not certificate grammar or authentication.
 const std = @import("std");
+const shake = @import("shakedown");
 const a = @import("../root.zig");
 const t = std.testing;
 const DerError = error{ InvalidDer, DerLimit };
@@ -60,16 +61,17 @@ test "A9 published cloak DER envelope retains length canonicality and public dia
     try t.expectEqual(@as(usize, 128), parsed.value.len);
     try t.expectError(error.DerLimit, parser.init(&canonical).parse(Options{ .tag = 0x30, .limit = 130 }, envelope));
 }
-fn fuzzEnvelope(_: void, smith: *t.Smith) !void {
-    var bytes: [512]u8 = undefined;
-    const n = smith.slice(&bytes);
-    if (a.input.Untrusted([]const u8).init(bytes[0..n]).parse(Options{ .tag = 0x30, .limit = 256 }, envelope)) |element| {
+fn envelopeProperty(_: void, case: *shake.Case) !void {
+    var buffer: [512]u8 = undefined;
+    const long: [131]u8 = [_]u8{ 0x30, 0x81, 0x80 } ++ @as([128]u8, @splat(0));
+    const bytes = shake.gen.mutated(case.source, &buffer, &.{ "\x30\x02\x01\x02", "\x30\x00", &long });
+    if (a.input.Untrusted([]const u8).init(bytes).parse(Options{ .tag = 0x30, .limit = 256 }, envelope)) |element| {
         try t.expect(element.encoded.len <= 256 and element.tag == 0x30);
         try t.expect(element.value.len <= element.encoded.len - 2);
     } else |cause| try t.expect(cause == error.InvalidDer or cause == error.DerLimit);
 }
 test "A9 published DER boundary fuzz target" {
-    try t.fuzz({}, fuzzEnvelope, .{});
+    try shake.check(t.allocator, {}, envelopeProperty, .{ .cases = 1024, .seed = 0xa9 });
 }
 const WorkTag = struct {};
 const Completion = struct { request: u64, done: bool = false };

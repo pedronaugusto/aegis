@@ -1,4 +1,5 @@
 const std = @import("std");
+const shake = @import("shakedown");
 const input = @import("root.zig").input;
 const t = std.testing;
 const Header = struct { body: []const u8, kind: u8 };
@@ -23,7 +24,10 @@ test "A9 input parser boundaries retain exact checks refined type and const view
     const pointer = input.Untrusted(*u8).init(&bytes[0]);
     try t.expect(@TypeOf(pointer.readForParse()) == *const u8);
 }
-fn fuzzParse(bytes: []const u8) !void {
+fn parseProperty(_: void, case: *shake.Case) !void {
+    var buffer: [256]u8 = undefined;
+    // The body's length at the limit, one past it, and one past the input.
+    const bytes = shake.gen.mutated(case.source, &buffer, &.{ "\x07\x02\x1e\x1f", "\x00\x00", "\x01\x10" ++ "0123456789abcdef", "\x01\x11" ++ "0123456789abcdefg", "\x01\x03ab" });
     const result = input.Untrusted([]const u8).init(bytes).parse(@as(usize, 16), parse);
     if (result) |header| {
         try t.expect(bytes.len >= 2 and bytes[1] <= 16 and bytes[1] <= bytes.len - 2);
@@ -31,13 +35,7 @@ fn fuzzParse(bytes: []const u8) !void {
     } else |cause| try t.expect(cause == error.Truncated or cause == error.LimitExceeded);
 }
 test "A9 parser boundary fuzz target" {
-    try t.fuzz({}, struct {
-        fn run(_: void, smith: *std.testing.Smith) anyerror!void {
-            var buf: [256]u8 = undefined;
-            const n = smith.slice(&buf);
-            try fuzzParse(buf[0..n]);
-        }
-    }.run, .{});
+    try shake.check(t.allocator, {}, parseProperty, .{ .cases = 1024, .seed = 0xa9 });
 }
 const Parsed = struct {
     allocation: []u8,
