@@ -143,16 +143,19 @@ pub fn mark(r: *Region) Mark {
     return .{ .top = r.top, .id = r.state.serial, .parent = r.state.open };
 }
 
-/// Frees everything pushed since `m`: one store in ReleaseFast and ReleaseSmall. Debug and
-/// ReleaseSafe stop the program for a mark that is not the newest open one (released twice, or
-/// already freed by an outer release) and for a tail still open.
+/// Ends everything pushed since `m` and takes the top down to it: a compare and a store in
+/// ReleaseFast and ReleaseSmall. Never raises the top: where memory below the mark was given back
+/// since (`allocator`'s `free`, a `truncate`), the top may already lie under it, and stays there. A
+/// push that went into that room ends too, but its bytes below the mark count as used until an
+/// outer mark is released. Debug and ReleaseSafe stop the program for a mark that is not the newest
+/// open one (released twice, or already freed by an outer release) and for a tail still open.
 pub fn release(r: *Region, m: Mark) void {
     if (checked) {
         if (r.state.tail != 0) @panic("region released with a tail open");
-        if (r.state.open != m.id or m.top > r.top) @panic("region mark released twice, out of order, or after an outer release");
+        if (r.state.open != m.id) @panic("region mark released twice, out of order, or after an outer release");
         r.state.open = m.parent;
     }
-    r.top = m.top;
+    r.top = @min(r.top, m.top);
 }
 
 /// Decommits whole pages above the top; the reservation stays. A fixed region keeps its buffer.

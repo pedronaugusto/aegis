@@ -138,10 +138,11 @@ pub fn release(comptime wrapped: bool, r: *Reg(wrapped), m: *const Mk(wrapped)) 
     const taken = m.*;
     if (checked) {
         if (r.state.tail != 0) @panic("region released with a tail open");
-        if (r.state.open != taken.id or taken.top > r.top) @panic("region mark released twice, out of order, or after an outer release");
+        if (r.state.open != taken.id) @panic("region mark released twice, out of order, or after an outer release");
         r.state.open = taken.parent;
     }
-    r.top = taken.top;
+    // Memory below the mark may have been given back since: a release never raises the top.
+    r.top = @min(r.top, taken.top);
 }
 
 /// A scratch scope's whole life: mark, push a buffer, fill it, read it back, release.

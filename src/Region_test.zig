@@ -108,6 +108,38 @@ test "Region allocator grows its top allocation in place and frees it" {
     try t.expectEqual(@as(usize, 10), r.used().raw());
 }
 
+test "Region releasing a mark never brings back what was freed below it" {
+    var r = try Region.reserve(limit(16 << 20));
+    defer r.deinit();
+    const gpa = r.allocator();
+    const freed = try gpa.alloc(u8, 1 << 20);
+    const after_alloc = r.mark();
+    gpa.free(freed);
+    r.trim();
+    r.release(after_alloc);
+    try t.expectEqual(@as(usize, 0), r.used().raw());
+    try t.expect(r.committed().raw() >= r.used().raw());
+    // The same under a shrink in place and a truncate, and with an outer mark still open.
+    const outer = r.mark();
+    const shrunk = try gpa.alloc(u8, 64);
+    const after_shrunk = r.mark();
+    try t.expect(gpa.resize(shrunk, 16));
+    r.release(after_shrunk);
+    try t.expectEqual(@as(usize, 16), r.used().raw());
+    const cut = try r.push(u8, 64);
+    const after_cut = r.mark();
+    _ = r.truncate(u8, cut, 8);
+    r.release(after_cut);
+    try t.expectEqual(@as(usize, 24), r.used().raw());
+    // What was pushed above the mark is freed as ever.
+    const above = r.mark();
+    _ = try r.push(u8, 100);
+    r.release(above);
+    try t.expectEqual(@as(usize, 24), r.used().raw());
+    r.release(outer);
+    try t.expectEqual(@as(usize, 0), r.used().raw());
+}
+
 test "Region items of no size grow and shrink by their count and take no room" {
     var r = try Region.reserve(limit(1 << 16));
     defer r.deinit();
