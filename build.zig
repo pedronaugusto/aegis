@@ -82,7 +82,7 @@ pub fn dev(b: *std.Build, tools: type) void {
     b.step("catalogue", "Require every module's contract, layout, kernels, mode cases and example; print the contract table").dependOn(&run_catalogue.step);
 
     preflight.addCi(b, p, .{ .tests = test_step, .bench = .{
-        .programs = &.{ .{ .name = "owners", .source = "bench/owners.zig" }, .{ .name = "numeric", .source = "bench/numeric.zig" }, .{ .name = "choices", .source = "bench/choices.zig" }, .{ .name = "bytes", .source = "bench/bytes.zig" }, .{ .name = "guarded-bounded", .source = "bench/a67.zig" }, .{ .name = "handles-input", .source = "bench/handles_input.zig" }, .{ .name = "gaps", .source = "bench/gaps.zig" }, .{ .name = "state", .source = "bench/state.zig" }, .{ .name = "scope", .source = "bench/scope.zig" }, .{ .name = "a11", .source = "bench/a11.zig" }, .{ .name = "replaces", .source = "bench/replaces.zig" } },
+        .programs = &.{ .{ .name = "owners", .source = "bench/owners.zig" }, .{ .name = "numeric", .source = "bench/numeric.zig" }, .{ .name = "choices", .source = "bench/choices.zig" }, .{ .name = "bytes", .source = "bench/bytes.zig" }, .{ .name = "guarded-bounded", .source = "bench/guarded_bounded.zig" }, .{ .name = "handles-input", .source = "bench/handles_input.zig" }, .{ .name = "gaps", .source = "bench/gaps.zig" }, .{ .name = "state", .source = "bench/state.zig" }, .{ .name = "scope", .source = "bench/scope.zig" }, .{ .name = "spin-rw-timing", .source = "bench/spin_rw_timing.zig" }, .{ .name = "replaces", .source = "bench/replaces.zig" } },
         .imports = tools.preflight.Bench.importsFrom(benchImports),
         .target = target,
         .optimize = optimize,
@@ -132,7 +132,7 @@ pub fn dev(b: *std.Build, tools: type) void {
     const run_negative = b.addRunArtifact(negative);
     run_negative.addArg(b.graph.zig_exe);
     run_negative.setCwd(p.path("."));
-    b.step("check-negative", "Reject pointer-bearing secret shapes at compile time").dependOn(&run_negative.step);
+    b.step("check-negative", "Require the compile error each misuse of a public type names").dependOn(&run_negative.step);
     const codegen = b.addExecutable(.{ .name = "aegis-codegen", .root_module = b.createModule(.{
         .root_source_file = p.path("ci/codegen.zig"),
         .target = b.graph.host,
@@ -142,7 +142,7 @@ pub fn dev(b: *std.Build, tools: type) void {
     run_codegen.addArg(b.graph.zig_exe);
     const kernel_evidence = run_codegen.addOutputDirectoryArg2("kernels", .{});
     run_codegen.setCwd(p.path("."));
-    b.step("check-parity", "Require paired layout/IR/erasure parity for both release modes and CPUs").dependOn(&run_codegen.step);
+    b.step("check-parity", "Require the instructions, layouts and erasure of hand-written code in ReleaseFast and ReleaseSafe on x86-64 and AArch64").dependOn(&run_codegen.step);
     const contracts = b.addExecutable(.{ .name = "aegis-contracts", .root_module = b.createModule(.{
         .root_source_file = p.path("ci/contracts.zig"),
         .target = b.graph.host,
@@ -164,13 +164,13 @@ pub fn dev(b: *std.Build, tools: type) void {
     run_choices_codegen.addArg(b.graph.zig_exe);
     const choice_evidence = run_choices_codegen.addOutputDirectoryArg2("choices", .{});
     run_choices_codegen.setCwd(p.path("."));
-    b.step("check-choices", "Audit A5 enclosing caller instructions and secret control/address regressions").dependOn(&run_choices_codegen.step);
+    b.step("check-choices", "Audit the instructions of the Choice kernels' callers for secret branches and addresses on every listed profile").dependOn(&run_choices_codegen.step);
     const choices_negative = b.addExecutable(.{ .name = "aegis-choices-negative", .root_module = b.createModule(.{ .root_source_file = p.path("ci/choice_negative.zig"), .target = b.graph.host, .optimize = .safe, .imports = &.{.{ .name = "aegis", .module = host_aegis }} }) });
     const run_choices_negative = b.addRunArtifact(choices_negative);
     run_choices_negative.addArg(b.graph.zig_exe);
     run_choices_negative.setCwd(p.path("."));
-    b.step("check-choices-negative", "Reject unsupported A5 types, profiles and disclosure/format uses").dependOn(&run_choices_negative.step);
-    portableProfiles(b, p, b.step("check-secret-bytes", "Compile the byte owner for the portable profiles"), "ci/a4_contract.zig", &.{.fast});
+    b.step("check-choices-negative", "Reject unsupported Choice types, profiles and disclosure/format uses").dependOn(&run_choices_negative.step);
+    portableProfiles(b, p, b.step("check-secret-bytes", "Compile the byte owner for the portable profiles"), "ci/secret_bytes_values.zig", &.{.fast});
     // Timing's AArch64 instructions are compiled only where they can run: an object of its span
     // for each architecture, unoptimized too, where nothing else removes the dead branch.
     const timing_step = b.step("check-timing", "Compile secret.Timing's span for every architecture, a no-op where there is no mode");
@@ -191,10 +191,10 @@ pub fn dev(b: *std.Build, tools: type) void {
             timing_step.dependOn(&timing_object.step);
         }
     }
-    const focus = b.step("test-handles-input", "Run selected A8/A9 cases without unrelated tooling");
+    const focus = b.step("test-handles-input", "Run the tests -Dtest-filter names, without the examples and the lint");
     const focused = b.addTest(.{ .root_module = m, .filters = filters, .use_llvm = true });
     focus.dependOn(&b.addRunArtifact(focused).step);
-    const safety_check = b.step("check-handles-input", "Require A8/A9 portable layout/instruction and negative contracts");
+    const safety_check = b.step("check-handles-input", "Require the layouts, instructions, portable profiles and compile rejections of handles, checked input and error context");
     const safety_codegen = b.addExecutable(.{ .name = "safety_codegen", .root_module = b.createModule(.{ .root_source_file = p.path("ci/safety_codegen.zig"), .target = b.graph.host, .optimize = .safe }) });
     const run_safety_codegen = b.addRunArtifact(safety_codegen);
     run_safety_codegen.addArg(b.graph.zig_exe);
@@ -206,7 +206,7 @@ pub fn dev(b: *std.Build, tools: type) void {
     run_safety_negative.addArg(b.graph.zig_exe);
     run_safety_negative.setCwd(p.path("."));
     safety_check.dependOn(&run_safety_negative.step);
-    portableProfiles(b, p, b.step("check-a67", "Compile the A6/A7 values for the portable profiles"), "ci/a67_values.zig", &.{ .safe, .fast });
+    portableProfiles(b, p, b.step("check-guarded-bounded", "Compile the guards, the bounded containers and the owner for the portable profiles"), "ci/guarded_bounded_values.zig", &.{ .safe, .fast });
     // Flat's reads, checks and writes where its accessors swap: a 64-bit and a 32-bit big-endian target.
     const flat_step = b.step("check-flat-profiles", "Compile Flat's reads, checks and writes for the big-endian profiles");
     for ([_]std.Target.Query{
@@ -216,20 +216,20 @@ pub fn dev(b: *std.Build, tools: type) void {
         const big_endian = b.resolveTargetQuery(query);
         for ([_]std.lang.Optimize{ .debug, .safe, .fast }) |mode| flat_step.dependOn(&b.addObject(.{ .name = "flat_profiles", .root_module = contractModule(b, p, "ci/flat_profiles.zig", big_endian, mode) }).step);
     }
-    const a10 = b.addExecutable(.{ .name = "aegis-a10-contracts", .root_module = b.createModule(.{ .root_source_file = p.path("ci/a10_check.zig"), .target = b.graph.host, .optimize = .safe }) });
-    const run_a10 = b.addRunArtifact(a10);
-    run_a10.addArg(b.graph.zig_exe);
-    run_a10.setCwd(p.path("."));
-    const a10_step = b.step("check-a10", "Require typestate intended-reason rejections and portable profiles");
-    a10_step.dependOn(&run_a10.step);
-    portableProfiles(b, p, a10_step, "ci/a10_values.zig", &.{ .safe, .fast });
-    const a12 = b.addExecutable(.{ .name = "aegis-a12-contracts", .root_module = b.createModule(.{ .root_source_file = p.path("ci/a12_check.zig"), .target = b.graph.host, .optimize = .safe }) });
-    const run_a12 = b.addRunArtifact(a12);
-    run_a12.addArg(b.graph.zig_exe);
-    run_a12.setCwd(p.path("."));
-    const a12_step = b.step("check-a12", "Require scope intended-reason rejections and portable profiles");
-    a12_step.dependOn(&run_a12.step);
-    portableProfiles(b, p, a12_step, "ci/a12_values.zig", &.{ .safe, .fast });
+    const state_check = b.addExecutable(.{ .name = "aegis-state-contracts", .root_module = b.createModule(.{ .root_source_file = p.path("ci/state_check.zig"), .target = b.graph.host, .optimize = .safe }) });
+    const run_state = b.addRunArtifact(state_check);
+    run_state.addArg(b.graph.zig_exe);
+    run_state.setCwd(p.path("."));
+    const state_step = b.step("check-state", "Require typestate intended-reason rejections and portable profiles");
+    state_step.dependOn(&run_state.step);
+    portableProfiles(b, p, state_step, "ci/state_values.zig", &.{ .safe, .fast });
+    const scope_check = b.addExecutable(.{ .name = "aegis-scope-contracts", .root_module = b.createModule(.{ .root_source_file = p.path("ci/scope_check.zig"), .target = b.graph.host, .optimize = .safe }) });
+    const run_scope = b.addRunArtifact(scope_check);
+    run_scope.addArg(b.graph.zig_exe);
+    run_scope.setCwd(p.path("."));
+    const scope_step = b.step("check-scope", "Require scope intended-reason rejections and portable profiles");
+    scope_step.dependOn(&run_scope.step);
+    portableProfiles(b, p, scope_step, "ci/scope_values.zig", &.{ .safe, .fast });
 
     // The evidence the checks above write, under zig-out/artifacts: the layout of every module
     // on every portable profile and mode, and the instructions of every paired kernel.
@@ -324,8 +324,8 @@ fn contractModule(b: *std.Build, p: *std.Build, source: []const u8, target: std.
 // one hosted job, and `contracts` runs them all.
 fn contractGroups(b: *std.Build) void {
     const groups = [_]struct { name: []const u8, description: []const u8, steps: []const []const u8 }{
-        .{ .name = "contracts-values", .description = "Run the value, owner and published-module contracts: paired kernels, layouts, the ABI, the portable profiles and the mode matrix", .steps = &.{ "check-negative", "check-parity", "check-contracts", "check-secret-bytes", "check-layouts", "check-flat-profiles", "check-modes", "check-a67", "check-handles-input", "check-a10", "check-a12", "check-consumer" } },
-        .{ .name = "contracts-choices", .description = "Run the A5 choice contracts", .steps = &.{ "check-choices", "check-choices-negative" } },
+        .{ .name = "contracts-values", .description = "Run the value, owner and published-module contracts: paired kernels, layouts, the ABI, the portable profiles and the mode matrix", .steps = &.{ "check-negative", "check-parity", "check-contracts", "check-secret-bytes", "check-layouts", "check-flat-profiles", "check-modes", "check-guarded-bounded", "check-handles-input", "check-state", "check-scope", "check-consumer" } },
+        .{ .name = "contracts-choices", .description = "Run the Choice contracts", .steps = &.{ "check-choices", "check-choices-negative" } },
     };
     const all = b.step("contracts", "Run every contract group");
     for (groups) |group| {
@@ -356,13 +356,13 @@ fn makeBenchImports(b: *std.Build, target: std.Build.ResolvedTarget, optimize: s
     const choices = b.createModule(.{ .root_source_file = p.path("ci/choice_callers.zig"), .target = target, .optimize = optimize, .imports = &.{.{ .name = "aegis", .module = aegis }} });
     const safety = b.createModule(.{ .root_source_file = p.path("ci/safety_parity.zig"), .target = target, .optimize = optimize, .imports = &.{.{ .name = "aegis", .module = aegis }} });
     const bytes = b.createModule(.{ .root_source_file = p.path("ci/bytes.zig"), .target = target, .optimize = optimize, .imports = &.{.{ .name = "aegis", .module = aegis }} });
-    const a67 = b.createModule(.{ .root_source_file = p.path("ci/a67.zig"), .target = target, .optimize = optimize, .imports = &.{.{ .name = "aegis", .module = aegis }} });
+    const guarded_bounded = b.createModule(.{ .root_source_file = p.path("ci/guarded_bounded.zig"), .target = target, .optimize = optimize, .imports = &.{.{ .name = "aegis", .module = aegis }} });
     const gaps = b.createModule(.{ .root_source_file = p.path("ci/gaps.zig"), .target = target, .optimize = optimize, .imports = &.{.{ .name = "aegis", .module = aegis }} });
     const ab = b.createModule(.{ .root_source_file = p.path("ci/ab.zig"), .target = target, .optimize = optimize });
     const state = b.createModule(.{ .root_source_file = p.path("ci/state.zig"), .target = target, .optimize = optimize, .imports = &.{.{ .name = "aegis", .module = aegis }} });
     const scope = b.createModule(.{ .root_source_file = p.path("ci/scope.zig"), .target = target, .optimize = optimize, .imports = &.{.{ .name = "aegis", .module = aegis }} });
-    const a11 = b.createModule(.{ .root_source_file = p.path("ci/a11.zig"), .target = target, .optimize = optimize, .imports = &.{.{ .name = "aegis", .module = aegis }} });
-    return b.allocator.dupe(std.Build.Module.Import, &.{ .{ .name = "ab", .module = ab }, .{ .name = "state", .module = state }, .{ .name = "scope", .module = scope }, .{ .name = "a11", .module = a11 }, .{ .name = "aegis", .module = aegis }, .{ .name = "cases", .module = cases }, .{ .name = "numeric", .module = numeric }, .{ .name = "choices", .module = choices }, .{ .name = "bytes", .module = bytes }, .{ .name = "a67", .module = a67 }, .{ .name = "gaps", .module = gaps }, .{ .name = "material", .module = material }, .{ .name = "safety", .module = safety } }) catch @panic("out of memory configuring benchmarks");
+    const spin_rw_timing = b.createModule(.{ .root_source_file = p.path("ci/spin_rw_timing.zig"), .target = target, .optimize = optimize, .imports = &.{.{ .name = "aegis", .module = aegis }} });
+    return b.allocator.dupe(std.Build.Module.Import, &.{ .{ .name = "ab", .module = ab }, .{ .name = "state", .module = state }, .{ .name = "scope", .module = scope }, .{ .name = "spin_rw_timing", .module = spin_rw_timing }, .{ .name = "aegis", .module = aegis }, .{ .name = "cases", .module = cases }, .{ .name = "numeric", .module = numeric }, .{ .name = "choices", .module = choices }, .{ .name = "bytes", .module = bytes }, .{ .name = "guarded_bounded", .module = guarded_bounded }, .{ .name = "gaps", .module = gaps }, .{ .name = "material", .module = material }, .{ .name = "safety", .module = safety } }) catch @panic("out of memory configuring benchmarks");
 }
 
 fn choiceBenchmarkLlvm(b: *std.Build, step: *std.Build.Step, seen: *std.AutoHashMapUnmanaged(*std.Build.Step, void)) void {

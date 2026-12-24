@@ -1,4 +1,4 @@
-//! A8/A9 intended-reason compilation failures, including secret and owner rejection.
+//! Handles, checked input and error context: intended-reason compilation failures, including secret and owner rejection.
 const std = @import("std");
 const side_by_side = @import("side_by_side.zig");
 pub fn main(init: std.process.Init) !void {
@@ -6,7 +6,7 @@ pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(arena);
     if (args.len != 2) return error.ZigExecutableRequired;
     const dir = std.Io.Dir.cwd();
-    try dir.createDirPath(init.io, ".zig-cache/a8-a9-negative");
+    try dir.createDirPath(init.io, ".zig-cache/handles-input-negative");
     const cases = .{
         .{ "const A = a.handle.Index(struct {}, u32); const B = a.handle.Index(struct {}, u32); const x: B = try A.from(0, 1); _ = x;", "expected type" },
         .{ "const P = a.handle.SlotPool(u32, struct {}, .{ .generation = u64 }); const Q = a.handle.SlotPool(u32, struct {}, .{ .generation = u64 }); var p: P = undefined; const k: Q.Key = undefined; _ = try p.get(k);", "expected type" },
@@ -29,7 +29,7 @@ pub fn main(init: std.process.Init) !void {
     // Every case compiles in each mode side by side; each is then checked in the order below.
     var argvs: [cases.len * modes.len][]const []const u8 = undefined;
     inline for (cases, 0..) |case, i| {
-        const path = try arena.print(".zig-cache/a8-a9-negative/{d}.zig", .{i});
+        const path = try arena.print(".zig-cache/handles-input-negative/{d}.zig", .{i});
         try dir.writeFile(init.io, .{ .sub_path = path, .data = try arena.print("const std=@import(\"std\"); const a=@import(\"aegis\"); export fn run() void {{ checked() catch {{}}; }} fn checked() !void {{ {s} }}\n", .{case[0]}) });
         for (modes, 0..) |mode, m| argvs[i * modes.len + m] = try arena.dupe([]const u8, &.{ args[1], "build-obj", try arena.print("-O{s}", .{mode}), "--dep", "aegis", try arena.print("-Mroot={s}", .{path}), "-Maegis=src/root.zig", "-fno-emit-bin" });
     }
@@ -42,13 +42,13 @@ pub fn main(init: std.process.Init) !void {
             defer init.gpa.free(result.stderr);
             if (result.term != .exited or result.term.exited == 0 or std.mem.find(u8, result.stderr, case[1]) == null) {
                 var out = std.Io.File.stderr().writer(init.io, &.{});
-                try out.interface.print("A8/A9 negative {d} {s}: expected {s}\n{s}", .{ i, mode, case[1], result.stderr });
+                try out.interface.print("handles and input negative {d} {s}: expected {s}\n{s}", .{ i, mode, case[1], result.stderr });
                 try out.interface.flush();
                 return error.SafetyContractNotDiagnosed;
             }
         }
     }
     var out = std.Io.File.stdout().writer(init.io, &.{});
-    try out.interface.writeAll("A8/A9: 48 intended-reason compiler rejections passed\n");
+    try out.interface.writeAll("handles and input: 48 intended-reason compiler rejections passed\n");
     try out.interface.flush();
 }

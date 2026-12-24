@@ -1,4 +1,4 @@
-//! Own A5 paired audited-kernel benchmarks and secret-class timing diagnostics.
+//! Paired audited-kernel benchmarks and secret-class timing diagnostics.
 const std = @import("std");
 const builtin = @import("builtin");
 const cases = @import("choices");
@@ -32,7 +32,7 @@ pub fn main(init: std.process.Init) !void {
     var buffer: [4096]u8 = undefined;
     var out = std.Io.File.stdout().writer(init.io, &buffer);
     const w = &out.interface;
-    if (!smoke) try w.print("A5 Zig {s} LLVM {s}/{s}; baseline CPU; ns/caller, 16 paired ABBA/BAAB blocks x10000; randomized class order/values; diagnostics are not a proof; hardware-counter export is separate\n", .{ builtin.zig_version_string, @tagName(builtin.target.cpu.arch), builtin.target.cpu.model.name });
+    if (!smoke) try w.print("choices, Zig {s} LLVM {s}/{s}; baseline CPU; ns/caller, 16 paired ABBA/BAAB blocks x10000; randomized class order/values; diagnostics are not a proof; hardware-counter export is separate\n", .{ builtin.zig_version_string, @tagName(builtin.target.cpu.arch), builtin.target.cpu.model.name });
     var rng_inputs = std.Random.DefaultPrng.init(0xa51);
     const random = rng_inputs.random();
     inline for (cases.names) |name| {

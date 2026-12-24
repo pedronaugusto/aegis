@@ -1,4 +1,4 @@
-//! A4 surface regression: the published pre-A4 root must reject this fixture.
+//! Portable byte owner profile for 32-bit, wasm and freestanding targets.
 const std = @import("std");
 const aegis = @import("aegis");
 export fn ownerSurface(gpa: *const std.mem.Allocator) void {

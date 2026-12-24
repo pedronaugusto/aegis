@@ -1,7 +1,8 @@
-//! Paired A6/A7 ReleaseFast A/B; ABBA/BAAB blocks on the current shared host.
+//! The guards, the bounded containers and the owner against their hand-written forms, paired in
+//! ReleaseFast; ABBA/BAAB blocks on the current shared host.
 const std = @import("std");
 const a = @import("aegis");
-const c = @import("a67");
+const c = @import("guarded_bounded");
 const shake = @import("shakedown");
 const builtin = @import("builtin");
 const Io = std.Io;

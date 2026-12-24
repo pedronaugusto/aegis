@@ -1,4 +1,4 @@
-//! Deterministic A5 enclosing-caller lowering/cost gate. The objects are scratch; the report of
+//! Deterministic Choice enclosing-caller lowering/cost gate. The objects are scratch; the report of
 //! every checked build goes to the directory the build names.
 const std = @import("std");
 const cases = @import("choice_callers.zig");
@@ -111,7 +111,7 @@ pub fn main(init: std.process.Init) !void {
     }
     try dir.writeFile(io, .{ .sub_path = try a.print("{s}/parity.txt", .{args[2]}), .data = report.written() });
     var out = std.Io.File.stdout().writer(io, &.{});
-    try out.interface.print("A5 caller parity: {d} profiles, {d} builds checked\n", .{ profiles.all.len, checked });
+    try out.interface.print("choices: {d} profiles, {d} builds checked\n", .{ profiles.all.len, checked });
 }
 
 /// The compiles that may run at once: `PREFLIGHT_JOBS`, which preflight's plan and a local

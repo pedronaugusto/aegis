@@ -4,7 +4,7 @@
 const std = @import("std");
 const ab = @import("ab");
 const a = @import("aegis");
-const c = @import("a11");
+const c = @import("spin_rw_timing");
 const Io = std.Io;
 
 const iterations = 5_000_000;

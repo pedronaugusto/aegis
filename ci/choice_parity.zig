@@ -152,7 +152,7 @@ export fn baselineSigned64(out: *[512]u8, a: *const [512]u8, b: *const [512]u8, 
 export fn wrapperSigned64(out: *[512]u8, a: *const [512]u8, b: *const [512]u8, len: usize, endian: u8) u64 {
     return cases.run("signed64", true, out, a, b, len, if (endian == 0) .big else .little);
 }
-// Deliberately unsafe test-only controls: the A5 detector must reject them.
+// Deliberately unsafe test-only controls: the detector must reject them.
 export fn leakBranch(a: *const [512]u8, b: *const [512]u8, out: *[512]u8) u64 {
     const av: *const volatile [512]u8 = a;
     const bv: *const volatile [512]u8 = b;

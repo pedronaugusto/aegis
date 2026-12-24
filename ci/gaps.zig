@@ -2,7 +2,7 @@
 const std = @import("std");
 const a = @import("aegis");
 const Io = std.Io;
-const base = @import("a67.zig");
+const base = @import("guarded_bounded.zig");
 
 /// The hand-written spin owner: a lock beside its data.
 pub const DirectSpin = struct { lock: std.atomic.Value(bool) = .init(false), data: usize };

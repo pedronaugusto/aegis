@@ -81,7 +81,7 @@ pub const modules = [_]Module{
         .names = &.{ "secret.Timing", "secret.scrubStack", "secret.stackReach", "secret.scrubbed", "secret.wipe" },
         .release = "`Timing` is the mode it found, one `u64`",
         .always = "data-independent timing set for the span where the processor has it, nothing where it has none; `scrubStack` zeroes its frame and `wipe` the memory it is lent, with volatile stores",
-        .kernels = &.{ "a11_timing_span", "a11_scrub_stack" },
+        .kernels = &.{ "timing_span", "scrub_stack" },
         .example = "examples/timing.zig",
     },
     .{
@@ -101,7 +101,7 @@ pub const modules = [_]Module{
         .release = "one state word beside `T`; a guard is one pointer",
         .always = "readers share and a writer excludes them, a waiting writer holding off new readers",
         .checked = "`teardown` while the lock is held stops",
-        .kernels = &.{ "a11_spin_rw_read", "a11_spin_rw_write" },
+        .kernels = &.{ "spin_rw_read", "spin_rw_write" },
         .example = "examples/spin_rw_guarded.zig",
     },
     .{
@@ -111,7 +111,7 @@ pub const modules = [_]Module{
         .release = "a `std.Io.Mutex` beside `T`; a guard is one pointer",
         .always = "the mutex's own operations; a canceled acquire grants nothing",
         .checked = "`teardown` while the lock is held stops",
-        .kernels = &.{"a67_mutex"},
+        .kernels = &.{"guarded_bounded_mutex"},
         .example = "examples/blocking_guarded.zig",
     },
     .{
@@ -121,7 +121,7 @@ pub const modules = [_]Module{
         .release = "a `std.Io.RwLock`, an admission count and its limit beside `T`",
         .always = "admission past the limit is `AdmissionLimit`, before std's packed counters can overflow",
         .checked = "`teardown` while the lock is held stops",
-        .kernels = &.{ "a67_rw_read", "a67_rw_write" },
+        .kernels = &.{ "guarded_bounded_rw_read", "guarded_bounded_rw_write" },
         .example = "examples/rw_guarded.zig",
     },
     .{
@@ -130,7 +130,7 @@ pub const modules = [_]Module{
         .names = &.{"Condition"},
         .release = "the hand-written waiter registry",
         .always = "the waiter limit; the guard held again on every return; a wait with another owner's guard stops",
-        .kernels = &.{ "a67_condition", "gaps_wait_uncancelable" },
+        .kernels = &.{ "guarded_bounded_condition", "gaps_wait_uncancelable" },
         .example = "examples/condition.zig",
     },
     .{
@@ -140,7 +140,7 @@ pub const modules = [_]Module{
         .release = "state, mutex, a condition and `T`; `InitContext` is empty",
         .always = "initialized once and published by a release store; the waiter limit",
         .debug = "a recursive initializer stops",
-        .kernels = &.{ "a67_once_ready", "a67_once_cold" },
+        .kernels = &.{ "guarded_bounded_once_ready", "guarded_bounded_once_cold" },
         .example = "examples/once.zig",
     },
     .{
@@ -214,7 +214,7 @@ pub const modules = [_]Module{
         .release = "`Context` is empty; an ordered lock is its lock",
         .always = "the lock's own operations",
         .debug = "an acquire out of rank or of an owner already held stops",
-        .kernels = &.{ "a67_ordered", "gaps_ordered_uncancelable" },
+        .kernels = &.{ "guarded_bounded_ordered", "gaps_ordered_uncancelable" },
         .example = "examples/order.zig",
     },
     .{
@@ -224,7 +224,7 @@ pub const modules = [_]Module{
         .release = "exactly `T`",
         .always = "nothing: the payload is plain data",
         .checked = "access or hand-off by a task that does not own it stops",
-        .kernels = &.{"a67_confined"},
+        .kernels = &.{"guarded_bounded_confined"},
         .example = "examples/confined.zig",
     },
     .{
@@ -271,7 +271,7 @@ pub const modules = [_]Module{
         .names = &.{"bounded"},
         .release = "storage and counters, as hand-written",
         .always = "`Full`, `Empty`, `OutOfBounds` and `LimitExceeded` returned; a budget never holds more than its maximum; a reservation underflow stops",
-        .kernels = &.{ "a67_array", "a67_queue", "a67_buffer", "a67_budget", "a67_ring_buffer", "a67_limit", "gaps_exceeds", "gaps_buffer_capacity", "gaps_buffer_full", "gaps_budget_keeping", "gaps_budget_charged" },
+        .kernels = &.{ "guarded_bounded_array", "guarded_bounded_queue", "guarded_bounded_buffer", "guarded_bounded_budget", "guarded_bounded_ring_buffer", "guarded_bounded_limit", "gaps_exceeds", "gaps_buffer_capacity", "gaps_buffer_full", "gaps_budget_keeping", "gaps_budget_charged" },
         .example = "examples/bounded.zig",
     },
     .{
@@ -282,7 +282,7 @@ pub const modules = [_]Module{
         .always = "the static cleanup once, at `deinit`",
         .checked = "a second cleanup, and any use of an owner after its release, stop",
         .debug = "a copy of an owner after it was bound stops",
-        .kernels = &.{ "a67_owned", "gaps_owned_from", "gaps_owned_io", "gaps_unowned_get" },
+        .kernels = &.{ "guarded_bounded_owned", "gaps_owned_from", "gaps_owned_io", "gaps_unowned_get" },
         .example = "examples/own.zig",
     },
     .{

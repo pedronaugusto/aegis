@@ -1,4 +1,5 @@
-//! Necessary handwritten operations paired with the public A6/A7 capabilities.
+//! Necessary handwritten operations paired with the guards, the bounded
+//! containers and the owner.
 const std = @import("std");
 const builtin = @import("builtin");
 const a = @import("aegis");

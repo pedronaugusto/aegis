@@ -1,4 +1,4 @@
-//! A5 enclosing callers: real c1 byte/limb/table/padding shapes, plus later MAC verdict shape.
+//! Enclosing callers of the Choice kernels: real c1 byte/limb/table/padding shapes, plus later MAC verdict shape.
 //! These are proof fixtures; no consumer adoption or curve arithmetic proof is implied.
 const std = @import("std");
 const s = @import("aegis").secret;
@@ -109,5 +109,5 @@ pub inline fn run(comptime name: []const u8, comptime wrapped: bool, out: *[512]
         if (wrapped) c.selectBytes(32, out[0..32], a[0..32], b[0..32]) catch return 2 else base.selectBytes(32, c, out[0..32], a[0..32], b[0..32]) catch return 2;
         return 0;
     }
-    @compileError("unknown A5 caller");
+    @compileError("unknown Choice caller");
 }

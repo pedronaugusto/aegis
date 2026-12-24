@@ -245,22 +245,22 @@ export fn wrapperBytesReplace(gpa: *const std.mem.Allocator, capacity: usize, li
     return bytes.replaceConsumer(true, gpa.*, capacity, live_len, input[0..n]) catch 0;
 }
 
-const a67_parity = @import("a67_parity.zig");
+const guarded_bounded_parity = @import("guarded_bounded_parity.zig");
 const gaps_parity = @import("gaps_parity.zig");
 const state_parity = @import("state_parity.zig");
 const scope_parity = @import("scope_parity.zig");
-const a11_parity = @import("a11_parity.zig");
+const spin_rw_timing_parity = @import("spin_rw_timing_parity.zig");
 const region_parity = @import("region_parity.zig");
 const pool_parity = @import("pool_parity.zig");
 const flat_parity = @import("flat_parity.zig");
 const parts_parity = @import("parts_parity.zig");
 const points_parity = @import("points_parity.zig");
 comptime {
-    _ = a67_parity;
+    _ = guarded_bounded_parity;
     _ = gaps_parity;
     _ = state_parity;
     _ = scope_parity;
-    _ = a11_parity;
+    _ = spin_rw_timing_parity;
     _ = region_parity;
     _ = pool_parity;
     _ = flat_parity;

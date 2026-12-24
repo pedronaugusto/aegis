@@ -1,7 +1,7 @@
 const std = @import("std");
 const a = @import("aegis");
 const c = @import("gaps.zig");
-const base = @import("a67.zig");
+const base = @import("guarded_bounded.zig");
 export fn baselineGapsTryAcquire(owner: *c.Owner(false)) bool {
     return c.tryAcquire(false, owner);
 }

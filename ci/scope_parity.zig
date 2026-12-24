@@ -1,4 +1,4 @@
-//! A12 paired exports: the hand-written operation and the same operation through the scope API.
+//! Paired exports for scopes: the hand-written operation and the same operation through the scope API.
 const std = @import("std");
 const c = @import("scope.zig");
 

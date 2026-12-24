@@ -1,4 +1,4 @@
-//! Correct handwritten operations paired with A8/A9 enclosing caller paths.
+//! Correct handwritten operations paired with the handles, checked input and error context.
 const std = @import("std");
 const a = @import("aegis");
 const region = @import("region.zig");

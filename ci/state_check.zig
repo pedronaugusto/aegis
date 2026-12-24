@@ -12,7 +12,7 @@ pub fn main(init: std.process.Init) !void {
     const run: Run = .{ .gpa = init.gpa, .arena = arena, .io = init.io, .environ = init.environ_map, .zig = args[1] };
     try rejections(run);
     var out = std.Io.File.stdout().writer(init.io, &.{});
-    try out.interface.writeAll("A10: 19 compiler rejections passed\n");
+    try out.interface.writeAll("state: 19 compiler rejections passed\n");
     try out.interface.flush();
 }
 
@@ -54,12 +54,12 @@ fn rejections(run: Run) !void {
         .{ "const C = Link.Carrying(union(enum) { idle: u8, open: u8, closed }); _ = C;", "a carrying machine's union is tagged by the machine's state" },
         .{ "const U = union(Link.State) { idle: u8, open: u16, closed }; var c = Link.Carrying(U).init(1); _ = try c.step(.dial, .{ .open = 2 }, {}, struct { fn f(_: u8, _: *U) void {} }.f);", "expected type" },
     };
-    try std.Io.Dir.cwd().createDirPath(run.io, ".zig-cache/a10/negative");
+    try std.Io.Dir.cwd().createDirPath(run.io, ".zig-cache/state/negative");
     const modes = [_][]const u8{ "ReleaseSafe", "ReleaseFast", "ReleaseSmall" };
     // Every case compiles in each mode side by side; each is then checked in the order below.
     var argvs: [cases.len * modes.len][]const []const u8 = undefined;
     inline for (cases, 0..) |case, i| {
-        const path = try run.arena.print(".zig-cache/a10/negative/{d}.zig", .{i});
+        const path = try run.arena.print(".zig-cache/state/negative/{d}.zig", .{i});
         try std.Io.Dir.cwd().writeFile(run.io, .{ .sub_path = path, .data = try run.arena.print("{s}    {s}\n}}\n", .{ prologue, case[0] }) });
         for (modes, 0..) |mode, m| argvs[i * modes.len + m] = try run.arena.dupe([]const u8, &.{ run.zig, "build-obj", try run.arena.print("-O{s}", .{mode}), "--dep", "aegis", try run.arena.print("-Mroot={s}", .{path}), "-Maegis=src/root.zig", "-fno-emit-bin" });
     }
@@ -72,7 +72,7 @@ fn rejections(run: Run) !void {
             defer run.gpa.free(result.stderr);
             if (result.term != .exited or result.term.exited == 0 or std.mem.find(u8, result.stderr, case[1]) == null) {
                 var out = std.Io.File.stderr().writerStreaming(run.io, &.{});
-                try out.interface.print("A10 negative {d} {s}: expected {s}\n{s}", .{ i, mode, case[1], result.stderr });
+                try out.interface.print("state negative {d} {s}: expected {s}\n{s}", .{ i, mode, case[1], result.stderr });
                 try out.interface.flush();
                 return error.StateContractNotDiagnosed;
             }

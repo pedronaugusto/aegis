@@ -1,4 +1,4 @@
-//! A5 unsupported-profile and explicit-reveal/format compile contracts.
+//! Choice unsupported-profile and explicit-reveal/format compile contracts.
 const std = @import("std");
 const side_by_side = @import("side_by_side.zig");
 pub fn main(init: std.process.Init) !void {
@@ -62,7 +62,7 @@ pub fn main(init: std.process.Init) !void {
         if (build.message) |message| try rejected(init, build, result, message) else try accepted(init, build, result);
     }
     var out = std.Io.File.stdout().writer(init.io, &.{});
-    try out.interface.writeAll("A5: compiler contracts passed (rejections, unaudited builds compile, listed builds audited)\n");
+    try out.interface.writeAll("choices: compiler contracts passed (rejections, unaudited builds compile, listed builds audited)\n");
     try out.interface.flush();
 }
 /// One compile of the check, and the message it must be rejected with, if it must be.

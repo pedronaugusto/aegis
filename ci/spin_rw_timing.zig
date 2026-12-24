@@ -1,4 +1,4 @@
-//! Necessary handwritten operations paired with the modules A11 brought under the gate: the
+//! Necessary handwritten operations paired with the
 //! reader-writer spin guard, the data-independent timing span and the stack scrub.
 const std = @import("std");
 const builtin = @import("builtin");

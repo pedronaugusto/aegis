@@ -1,4 +1,4 @@
-//! A10 paired exports: the hand-written operation and the same operation through the typestate API.
+//! Paired exports for state machines: the hand-written operation and the same operation through the typestate API.
 const std = @import("std");
 const c = @import("state.zig");
 

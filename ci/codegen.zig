@@ -1,21 +1,22 @@
 //! Strict optimizer-equivalence gate: aliases or exact normalized instruction equality.
 const std = @import("std");
+const builtin = @import("builtin");
 const side_by_side = @import("side_by_side.zig");
 const owner_names = [_][]const u8{ "secret_s32", "transfer_s32", "secret_s48", "transfer_s48", "secret_material", "transfer_material", "cleanup", "cleanup_material", "budget", "job", "increment" };
 const numeric_names = [_][]const u8{ "numeric_add", "numeric_sub", "numeric_mul", "numeric_div", "numeric_rem", "numeric_shift", "numeric_saturating", "numeric_ranged", "numeric_cast", "numeric_identity", "numeric_counter", "numeric_count", "numeric_bits", "numeric_duration", "numeric_rounding", "numeric_instant", "numeric_invariant", "numeric_diagnostics", "numeric_encoding" };
 const bytes_names = [_][]const u8{ "bytes_dead", "bytes_cleanup", "bytes_resize", "bytes_reserve", "bytes_move", "bytes_adopt_dead", "bytes_replace" };
-const a67_names = [_][]const u8{ "a67_mutex", "a67_rw_read", "a67_rw_write", "a67_once_ready", "a67_once_cold", "a67_condition", "a67_array", "a67_queue", "a67_buffer", "a67_budget", "a67_owned", "a67_confined", "a67_ordered", "a67_ring_buffer", "a67_limit" };
+const guarded_bounded_names = [_][]const u8{ "guarded_bounded_mutex", "guarded_bounded_rw_read", "guarded_bounded_rw_write", "guarded_bounded_once_ready", "guarded_bounded_once_cold", "guarded_bounded_condition", "guarded_bounded_array", "guarded_bounded_queue", "guarded_bounded_buffer", "guarded_bounded_budget", "guarded_bounded_owned", "guarded_bounded_confined", "guarded_bounded_ordered", "guarded_bounded_ring_buffer", "guarded_bounded_limit" };
 const gaps_names = [_][]const u8{ "gaps_try_acquire", "gaps_teardown", "gaps_lazy_ready", "gaps_lazy_cold", "gaps_lazy_infallible", "gaps_signal_get", "gaps_signal_set", "gaps_pulse_current", "gaps_pulse_bump", "gaps_unowned_get", "gaps_read_end_settle", "gaps_shared_retain", "gaps_shared_get", "gaps_shared_release", "gaps_shared_io_release", "gaps_owned_from", "gaps_compare", "gaps_equal", "gaps_last", "gaps_exceeds", "gaps_io_widen", "gaps_io_timestamp", "gaps_io_narrow", "gaps_never", "gaps_index_compare", "gaps_owned_io", "gaps_wide_round_trip", "gaps_is_held", "gaps_saturating_add", "gaps_saturating_sub", "gaps_saturating_span", "gaps_id_successor", "gaps_id_advance", "gaps_id_retreat", "gaps_id_distance", "gaps_cast_widen", "gaps_cast_usize", "gaps_count_convert", "gaps_duration_widen", "gaps_duration_coarse", "gaps_buffer_capacity", "gaps_buffer_full", "gaps_budget_keeping", "gaps_budget_charged", "gaps_ordered_uncancelable", "gaps_wait_uncancelable", "gaps_atomic_load", "gaps_atomic_store", "gaps_atomic_swap", "gaps_atomic_compare_exchange", "gaps_atomic_max", "gaps_atomic_add_wrapping", "gaps_atomic_add" };
 const state_names = [_][]const u8{ "state_next", "state_next_wide", "state_next_switch", "state_next_wide_switch", "state_terminal", "state_step", "state_plan_commit", "state_transition", "state_transition_with", "state_take", "state_carry", "state_carry_plan_commit" };
 const scope_names = [_][]const u8{ "scope_get", "scope_get_slice", "scope_make", "scope_reborrow", "scope_open", "scope_end", "scope_cycle" };
-const a11_names = [_][]const u8{ "a11_spin_rw_read", "a11_spin_rw_write", "a11_timing_span", "a11_scrub_stack" };
+const spin_rw_timing_names = [_][]const u8{ "spin_rw_read", "spin_rw_write", "timing_span", "scrub_stack" };
 const region_names = [_][]const u8{ "region_create", "region_push", "region_append", "region_mark", "region_release", "region_scratch" };
 const pool_names = [_][]const u8{ "pool_alloc", "pool_free", "pool_get", "run_slice" };
 const flat_names = [_][]const u8{ "flat_get", "flat_nested" };
 const parts_names = [_][]const u8{ "parts_plan", "parts_place" };
 const points_names = [_][]const u8{ "points_fault", "points_shorten", "points_yield", "points_reached" };
 /// Every pair this check compares, by the name its exports are spelled from.
-pub const names = owner_names ++ numeric_names ++ bytes_names ++ a67_names ++ gaps_names ++ state_names ++ scope_names ++ a11_names ++ region_names ++ pool_names ++ flat_names ++ parts_names ++ points_names;
+pub const names = owner_names ++ numeric_names ++ bytes_names ++ guarded_bounded_names ++ gaps_names ++ state_names ++ scope_names ++ spin_rw_timing_names ++ region_names ++ pool_names ++ flat_names ++ parts_names ++ points_names;
 pub fn main(init: std.process.Init) !void {
     const a = init.arena.allocator();
     const args = try init.minimal.args.toSlice(a);
@@ -56,7 +57,7 @@ pub fn main(init: std.process.Init) !void {
                 return error.FaultPointLeft;
             }
             var evidence: std.Io.Writer.Allocating = .init(a);
-            try evidence.writer.print("# {s} {s} parity\n\nZig 0.17.0, LLVM, baseline CPU, stripped object. Every pair has identical emitted instructions (shared aliases or normalized assembly) and equal code size; a `_switch` row may be smaller than the idiomatic switch it is held against, never larger. The storage and alignment assertions beside the fixtures compile.\n\n", .{ target, mode });
+            try evidence.writer.print("# {s} {s} parity\n\nZig {s}, LLVM, baseline CPU, stripped object. Every pair has identical emitted instructions (shared aliases or normalized assembly) and equal code size; a `_switch` row may be smaller than the idiomatic switch it is held against, never larger. The storage and alignment assertions beside the fixtures compile.\n\n", .{ target, mode, builtin.zig_version_string });
             for (names) |name| {
                 const base = try alias(a, ir, try exportName(a, "baseline", name));
                 const wrap = try alias(a, ir, try exportName(a, "wrapper", name));
@@ -116,7 +117,7 @@ fn owner(name: []const u8) bool {
     return false;
 }
 fn reported(name: []const u8) bool {
-    inline for (.{ "a67_", "gaps_", "state_", "scope_", "a11_", "region_", "pool_", "run_", "flat_", "parts_" }) |prefix| if (std.mem.startsWith(u8, name, prefix)) return true;
+    inline for (.{ "guarded_bounded_", "gaps_", "state_", "scope_", "spin_rw_", "timing_", "scrub_", "region_", "pool_", "run_", "flat_", "parts_" }) |prefix| if (std.mem.startsWith(u8, name, prefix)) return true;
     return false;
 }
 pub fn alias(a: std.mem.Allocator, ir: []const u8, name: []const u8) ![]const u8 {
