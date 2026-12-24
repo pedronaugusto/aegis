@@ -17,6 +17,8 @@ pub fn SecondaryMap(comptime Primary: type, comptime V: type) type {
         gpa: std.mem.Allocator,
         /// Private: each live key's entry.
         aegis_index: std.AutoHashMapUnmanaged(Key, usize) = .empty,
+        /// Private: the index slots removals have left marked since it was last rebuilt, at most.
+        aegis_removed: u32 = 0,
         /// Private: the region the entries grow on.
         aegis_region: Region,
         /// Private: the entries pushed so far, at the region's top.
@@ -29,11 +31,26 @@ pub fn SecondaryMap(comptime Primary: type, comptime V: type) type {
         fn storage(self: *const Self) []Entry {
             return self.aegis_entries;
         }
+        /// Room in the index for one more key. A removal leaves its slot marked, not free, and a search
+        /// for an absent key ends only at a free one; std never frees a marked slot but by rebuilding.
+        /// So marked slots count against the load limit as live ones do, and the index is rebuilt where
+        /// the two together would pass it: in place while live keys fill at most half of the limit, else
+        /// at twice the size. A fifth of the slots stay free, and between two rebuilds lie removals or
+        /// new keys in proportion to the size, so a `put` is constant time, amortized.
+        fn reserveIndex(self: *Self) std.mem.Allocator.Error!void {
+            const index = &self.aegis_index;
+            if (self.aegis_removed < index.available) return;
+            if (index.count() < index.available)
+                index.rehash(std.hash_map.AutoContext(Key){})
+            else
+                try index.ensureUnusedCapacity(self.gpa, index.available + 1);
+            self.aegis_removed = 0;
+        }
         pub fn put(self: *Self, primary: *const Primary, key: Key, source: *V) PutError!void {
             if (!primary.contains(key)) return error.InvalidKey;
             if (self.aegis_index.contains(key)) return error.AlreadyPresent;
             if (overlap.overlapsOwner(V, source, self) or overlap.overlaps(V, source, self.storage())) return error.AliasedStorage;
-            try self.aegis_index.ensureUnusedCapacity(self.gpa, 1);
+            try self.reserveIndex();
             if (self.aegis_free_head == std.math.maxInt(usize)) {
                 self.aegis_entries = try self.aegis_region.extend(Entry, self.aegis_entries, 1);
                 self.aegis_entries[self.aegis_entries.len - 1] = .{ .key = undefined };
@@ -61,6 +78,7 @@ pub fn SecondaryMap(comptime Primary: type, comptime V: type) type {
             const position = self.aegis_index.get(key) orelse return error.Missing;
             if (overlap.overlapsOwner(V, destination, self) or overlap.overlaps(V, destination, self.storage())) return error.AliasedStorage;
             _ = self.aegis_index.remove(key);
+            self.aegis_removed += 1; // at most the index's load limit: `reserveIndex` holds live and marked slots under it
             const entry = &self.aegis_entries[position];
             move.intoPoisoning(V, &entry.value, destination);
             entry.live = false;

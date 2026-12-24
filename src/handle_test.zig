@@ -177,6 +177,44 @@ test "A8 secondary exact-key witness rejects stale associations and prune cleans
     try t.expectError(error.Missing, secondary.remove(old, &value));
 }
 
+/// A new primary key holding `value`, associated with it in `secondary` too.
+fn associate(map: *Keys, secondary: *h.SecondaryMap(Keys, u32), value: u32) !Keys.Key {
+    var held = value;
+    const key = try map.insert(&held);
+    held = value;
+    try secondary.put(map, key, &held);
+    return key;
+}
+
+test "A8 a secondary map's index keeps free slots however many keys come and go" {
+    var map = try Keys.init(try reserved(1 << 20), instance());
+    defer map.deinit(ignore);
+    var secondary = h.SecondaryMap(Keys, u32).init(t.allocator, try reserved(1 << 20));
+    defer secondary.deinit(ignore);
+    const working = 1000;
+    var live: [working]Keys.Key = undefined;
+    for (&live, 0..) |*key, i| key.* = try associate(&map, &secondary, @intCast(i)); // safe: below a thousand
+    const index = &secondary.aegis_index;
+    for (0..20_000) |round| {
+        const value: u32 = @intCast(round); // safe: below twenty thousand
+        const key = &live[round % working];
+        var removed: u32 = undefined;
+        try secondary.remove(key.*, &removed);
+        try map.remove(key.*, &removed);
+        key.* = try associate(&map, &secondary, working + value);
+        if (round % working != 0) continue;
+        // A search for an absent key ends at a free slot: a fifth of them are, live and removed keys apart.
+        var free: usize = 0;
+        for (index.metadata.?[0..index.capacity()]) |slot| free += @intFromBool(slot.isFree());
+        try t.expect(free >= index.capacity() / 5);
+        // Rebuilt, not grown without end.
+        try t.expect(index.capacity() <= 4096);
+    }
+    // The last thousand rounds replaced every key, in order.
+    for (live, 0..) |key, i| try t.expectEqual(@as(u32, @intCast(20_000 + i)), (try secondary.get(&map, key)).*); // safe: small
+    try t.expectEqual(@as(u32, working), index.count());
+}
+
 fn trace(_: void, c: *shake.Case) !void {
     var slots: Slots(Keys, 8) = .{};
     var p = try Keys.init(slots.region(), instance());

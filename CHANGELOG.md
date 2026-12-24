@@ -37,6 +37,7 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 
 ### Fixed
 
+- `handle.SecondaryMap` keeps `put`, and a `get` of a key it does not hold, constant time under churn. The index never cleared the slots of removed keys, so with keys coming and going at a steady size each such call came to walk the whole index.
 - A `Condition` wait that ends in `Timeout` forwards a signal that reached it as its deadline passed to another waiter, as a canceled wait does, so a signal always wakes a waiter that can use it.
 - `int.Checked.shl` and `int.Saturating.shl` check the exact result for every amount their type takes. For a width that is not a power of two (`u24`, `u5`) that type holds amounts past the width, and there a result out of range could read as in range.
 - `handle.RunPool` counts a run only once it holds its items, so a refused `alloc` or `realloc` leaves the pool as it was: retrying a size that does not fit takes no nodes, and a size that fits a free span is still served after any number of refusals.
