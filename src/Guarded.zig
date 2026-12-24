@@ -1,4 +1,4 @@
-//! Extracted acquire/release spin semantics from cloak's bounded service sections.
+//! Data beside its acquire/release spin lock, for short bounded sections.
 const std = @import("std");
 const assert = @import("assert.zig");
 

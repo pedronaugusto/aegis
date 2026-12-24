@@ -5,7 +5,7 @@
 //! (ci/modes.zig) and its example. This program fails when a public name, a fixture, a case,
 //! a row or an example belongs to no module, or a stated check has no case to hold it, or a
 //! module is neither required by a danger rule of glint's aegis pack nor built on by a module
-//! that is (aegis's design §7, criterion 4); then it prints the contract table README.md shows
+//! that is; then it prints the contract table README.md shows
 //! (`zig build catalogue`).
 const std = @import("std");
 const aegis = @import("aegis");
@@ -192,7 +192,7 @@ pub const modules = [_]Module{
         .name = "Atomic",
         .required = .{ .rule = "A007" },
         .names = &.{"Atomic"},
-        .release = "the backing integer's atomic cell",
+        .release = "the atomic cell of its backing integer or its pointer",
         .always = "checked `fetchAdd` and `fetchSub` report overflow with the cell unchanged",
         .kernels = &.{ "gaps_atomic_load", "gaps_atomic_store", "gaps_atomic_swap", "gaps_atomic_compare_exchange", "gaps_atomic_max", "gaps_atomic_add_wrapping", "gaps_atomic_add" },
         .example = "examples/atomic.zig",

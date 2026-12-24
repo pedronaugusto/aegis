@@ -1,4 +1,4 @@
-//! Independently importable published synchronization and logical-task contracts.
+//! The synchronization and logical-task types the root exports, one name each.
 pub const Guarded = @import("Guarded.zig").Guarded;
 pub const SpinRwGuarded = @import("SpinRwGuarded.zig").SpinRwGuarded;
 pub const BlockingGuarded = @import("BlockingGuarded.zig").BlockingGuarded;

@@ -32,7 +32,7 @@ pub fn Array(comptime T: type, comptime N: usize) type {
         pub fn capacity(_: *const Self) usize {
             return N;
         }
-        /// Whether the next append or push would fail with `Full`.
+        /// Whether the next append would fail with `Full`.
         pub fn isFull(self: *const Self) bool {
             return self.aegis_used == N;
         }
@@ -123,11 +123,11 @@ pub fn Ring(comptime T: type, comptime N: usize) type {
         pub fn len(self: *const Self) usize {
             return self.aegis_used;
         }
-        /// How many it holds as it stands; a full one fails its next append with `Full`.
+        /// How many it holds as it stands; a full one fails its next push with `Full`.
         pub fn capacity(_: *const Self) usize {
             return N;
         }
-        /// Whether the next append or push would fail with `Full`.
+        /// Whether the next push would fail with `Full`.
         pub fn isFull(self: *const Self) bool {
             return self.aegis_used == N;
         }
@@ -231,7 +231,7 @@ pub fn Buffer(comptime T: type) type {
         pub fn capacity(self: *const Self) usize {
             return self.aegis_storage.len;
         }
-        /// Whether the next append or push would fail with `Full`.
+        /// Whether the next append would fail with `Full`.
         pub fn isFull(self: *const Self) bool {
             return self.aegis_used == self.aegis_storage.len;
         }
@@ -317,11 +317,11 @@ pub fn RingBuffer(comptime T: type) type {
         pub fn len(self: *const Self) usize {
             return self.aegis_used;
         }
-        /// How many it holds as it stands; a full one fails its next append with `Full`.
+        /// How many it holds as it stands; a full one fails its next push with `Full`.
         pub fn capacity(self: *const Self) usize {
             return self.aegis_storage.len;
         }
-        /// Whether the next append or push would fail with `Full`.
+        /// Whether the next push would fail with `Full`.
         pub fn isFull(self: *const Self) bool {
             return self.aegis_used == self.aegis_storage.len;
         }

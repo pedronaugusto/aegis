@@ -1,10 +1,11 @@
 //! The system's virtual memory, as whole pages of one reservation: glint's P007 seam for it
 //! (glint.json), and nothing else lives here. Each call takes the reservation and the pages of it
 //! meant, and touches only those. A reservation's length is asserted in every build; that the
-//! pages a later call is handed are whole and inside it is asserted in Debug, and the safe builds keep the language's own checks of what a call computes (the length past the
-//! committed end, and the page alignment of `@alignCast`), so in ReleaseSafe and ReleaseFast a
-//! region's growth is the code a hand-written owner compiles to (the parity contracts hold it to
-//! that). `Region` is its one caller.
+//! pages a later call is handed are whole and inside it is asserted in Debug, and the safe builds
+//! keep the language's own checks of what a call computes (the length past the committed end, and
+//! the page alignment of `@alignCast`), so in ReleaseSafe and ReleaseFast a region's growth is the
+//! code a hand-written owner compiles to (the parity contracts hold it to that). `Region` is its
+//! one caller.
 const builtin = @import("builtin");
 const std = @import("std");
 const assert = @import("assert.zig");

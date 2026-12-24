@@ -47,8 +47,8 @@ fn SubResult(comptime T: type, comptime name: []const u8) type {
     return T.SubError!T;
 }
 
-/// The cell is one `std.atomic.Value` of the backing integer, so it has the size and alignment of that integer and
-/// its loads, stores and exchanges compile to the same instructions. Orderings are std's.
+/// The cell is one `std.atomic.Value` of the backing integer or the pointer, so it has its size and alignment and its
+/// loads, stores and exchanges compile to the same instructions. Orderings are std's.
 ///
 /// Arithmetic is available where the domain has its own checked `add` and `sub` of its own type (`Count`, `Bytes`,
 /// `Bits`, `Duration`): `fetchAdd` and `fetchSub` apply them atomically and report the domain's overflow error

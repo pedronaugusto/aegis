@@ -1,4 +1,5 @@
-//! Explicit inline ownership and short spin-guarded data. Runtime closure: std only.
+//! Safety types for any Zig project: secrets, guarded data, owners, bounded and generational storage, checked
+//! scalars, typestate and scope lifetimes. Depends only on std.
 /// Inline secret storage with explicit exposure, transfer and unconditional erasure.
 pub const Secret = @import("secret/inline.zig").Secret;
 /// Owned secret bytes with explicit full capacity and unconditional pre-free erasure.
@@ -36,8 +37,9 @@ pub const Once = sync.Once;
 pub const Lazy = sync.Lazy;
 /// A one-shot signal across tasks: set once by any side, waited on by any task, with the value it was set with.
 pub const Signal = sync.Signal;
+/// A repeated wake across tasks: bumped by any side, waited past by any task from the generation it last saw.
 pub const Pulse = sync.Pulse;
-/// A lock-free cell for one id, count, unit or plain enum, read and written whole.
+/// A lock-free cell for one id, count, unit or plain enum, or one single-item pointer, read and written whole.
 pub const Atomic = sync.Atomic;
 /// Counted shared ownership of one allocated value, cleaned by the last release.
 pub const Shared = sync.Shared;
