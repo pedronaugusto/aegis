@@ -108,6 +108,19 @@ test "Region allocator grows its top allocation in place and frees it" {
     try t.expectEqual(@as(usize, 10), r.used().raw());
 }
 
+test "Region items of no size grow and shrink by their count and take no room" {
+    var r = try Region.reserve(limit(1 << 16));
+    defer r.deinit();
+    _ = try r.push(u8, 3);
+    var items = try r.extend(void, &.{}, 1);
+    items = try r.extend(void, items, 2);
+    try t.expectEqual(@as(usize, 3), items.len);
+    try t.expectError(error.LimitExceeded, r.extend(void, items, std.math.maxInt(usize)));
+    items = r.truncate(void, items, 1);
+    try t.expectEqual(@as(usize, 1), items.len);
+    try t.expectEqual(@as(usize, 3), r.used().raw());
+}
+
 /// The model: the live bytes as the region should hold them, the open marks, and the open tail.
 const Model = struct {
     bytes: std.ArrayList(u8) = .empty,

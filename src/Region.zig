@@ -92,9 +92,11 @@ pub inline fn create(r: *Region, comptime T: type) Error!*T {
 
 /// `items`, the newest push at the top, grown in place by `n` uninitialized items: they never
 /// move. An empty `items` is a fresh push. Items that do not end at the top stop the program in
-/// the builds that check safety, as a slice past its end does.
+/// the builds that check safety, as a slice past its end does. Items of no size lie nowhere in the
+/// region: only their count grows.
 pub fn extend(r: *Region, comptime T: type, items: []T, n: usize) Error![]T {
     r.single();
+    if (comptime @sizeOf(T) == 0) return view.items(T, &.{}, std.math.add(usize, items.len, n) catch return error.LimitExceeded);
     const more = std.math.mul(usize, n, @sizeOf(T)) catch return error.LimitExceeded;
     // Aligned as a push is, the new items start where `items` end when they end at the top.
     const at = try r.bump(more, @alignOf(T));
@@ -105,11 +107,14 @@ pub fn extend(r: *Region, comptime T: type, items: []T, n: usize) Error![]T {
 }
 
 /// The first `n` of `items`, the newest push at the top, with the rest given back to the region.
-/// Items that do not end at the top, or an `n` past them, stop the program in every build.
+/// Items that do not end at the top, or an `n` past them, stop the program in every build. Items of
+/// no size give nothing back: only their count shrinks.
 pub fn truncate(r: *Region, comptime T: type, items: []T, n: usize) []T {
-    if (items.len == 0) return items;
+    const contract = "a region truncates only the items at its top, within them";
+    assert.invariant(n <= items.len, contract);
+    if (@sizeOf(T) == 0 or items.len == 0) return items[0..n];
     const start = r.offset(std.mem.sliceAsBytes(items));
-    assert.invariant(start + items.len * @sizeOf(T) == r.top and n <= items.len, "a region truncates only the items at its top, within them");
+    assert.invariant(start + items.len * @sizeOf(T) == r.top, contract);
     r.top = start + n * @sizeOf(T);
     return items[0..n];
 }

@@ -115,6 +115,32 @@ test "A8 a value borrow survives growth, and dense swaps fix both links" {
     try t.expectError(error.AliasedStorage, d.remove(keys[19], try d.get(keys[19])));
 }
 
+test "A8 a dense map and a run pool of a type of no size count what they hold" {
+    var set = try dense(void);
+    defer set.deinit(struct {
+        fn drop(_: *void) void {}
+    }.drop);
+    var nothing: void = {};
+    const first = try set.insert(&nothing);
+    const second = try set.insert(&nothing);
+    const third = try set.insert(&nothing);
+    try t.expectEqual(@as(usize, 3), set.len());
+    try set.remove(first, &nothing);
+    try t.expect(!set.contains(first));
+    try t.expect(set.contains(second) and set.contains(third));
+    try t.expectEqual(@as(usize, 2), set.items().len);
+
+    var pool = h.RunPool(void, Tag).init(try reserved(1 << 16), try reserved(1 << 20));
+    defer pool.deinit();
+    const a = try pool.alloc(4);
+    const b = try pool.alloc(2);
+    try t.expectEqual(@as(usize, 6), pool.used());
+    try t.expectEqual(@as(usize, 2), pool.slice(b).len);
+    pool.free(b);
+    pool.free(a);
+    try t.expectEqual(@as(usize, 0), pool.used());
+}
+
 const Resource = struct {
     allocation: []u8,
     gpa: std.mem.Allocator,
