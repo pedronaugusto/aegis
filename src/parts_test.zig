@@ -288,16 +288,19 @@ test "parts: a Given value comes back with the parts, so an optional nest carrie
     }
 }
 
-test "parts: overlap alternatives of integers, floats, arrays, vectors and extern structs share their start" {
+test "parts: overlap alternatives of integers, floats, arrays, vectors, extern and packed structs share their start" {
+    // Fields of any width: together they fill the word.
+    const Item = packed struct(u32) { len: u9, payload: packed struct(u23) { low: u3, high: u20 } };
     const Pair = extern struct { a: u32, b: f32 };
     const Shared = struct {
         pub const arrangement: parts.Arrangement = .overlap;
         words: []u64,
         pairs: ?struct { pairs: []Pair, lanes: []@Vector(4, u32) },
         rows: [][3][2]u16,
+        items: []Item,
     };
     const B = parts.Block(struct { shared: Shared });
-    const block = try B.plan(.{ .shared = .{ .words = 4, .pairs = .{ .pairs = 2, .lanes = 1 }, .rows = 3 } }).alloc(t.allocator);
+    const block = try B.plan(.{ .shared = .{ .words = 4, .pairs = .{ .pairs = 2, .lanes = 1 }, .rows = 3, .items = 2 } }).alloc(t.allocator);
     defer t.allocator.free(block.bytes());
     const p = block.parts().shared;
     try t.expectEqual(@intFromPtr(p.words.ptr), @intFromPtr(p.pairs.?.pairs.ptr));
@@ -305,4 +308,5 @@ test "parts: overlap alternatives of integers, floats, arrays, vectors and exter
     // Written as one alternative, read as another: a value either way.
     @memset(p.words, 0x3f80_0000_3f80_0000);
     try t.expectEqual(@as(f32, 1.0), p.pairs.?.pairs[0].b);
+    try t.expectEqual(Item{ .len = 0, .payload = .{ .low = 0, .high = 0x3f80_0000 >> 12 } }, p.items[0]);
 }

@@ -12,8 +12,9 @@
 //!   `pub const arrangement: aegis.parts.Arrangement = .overlap`, all start at one place
 //!   (alternatives of which one is in use at a time), and the nest is as long as its longest;
 //!   every alternative is handed out over the same bytes, so an alternative holds only types each
-//!   bit pattern of which is a value (integers, floats, and arrays, vectors and extern or packed
-//!   structs of them), and reading bytes another alternative wrote is never illegal behavior;
+//!   bit pattern of which is a value (floats, integers that fill their bytes, and arrays, vectors
+//!   and extern or packed structs of them), and reading bytes another alternative wrote is never
+//!   illegal behavior;
 //! - `Repeat(S)`: `len` copies of `S`, each counted by the same `each`;
 //! - `void`: a part absent at compile time (a field typed `if (c) []T else void`), no bytes.
 //! - `Given(T)`: no bytes, a value given with the counts and handed back with the parts, so an
@@ -224,16 +225,38 @@ fn checkAlternative(comptime F: type) void {
 
 fn checkEveryPattern(comptime T: type, comptime Part: type) void {
     switch (@typeInfo(T)) {
-        .int, .float => {},
-        .array => |a| checkEveryPattern(a.child, Part),
+        .float => {},
+        // A `u21`'s value holds zeros above its bits, where another alternative wrote anything.
+        .int => |i| if (i.bits != @sizeOf(T) * 8) @compileError(only_every_pattern ++ @typeName(T) ++ " in " ++ @typeName(Part) ++ " does not fill its bytes"),
+        .array => |a| {
+            if (a.sentinel_ptr != null) @compileError(only_every_pattern ++ @typeName(T) ++ " in " ++ @typeName(Part) ++ " ends in a value its type fixes");
+            checkEveryPattern(a.child, Part);
+        },
         .vector => |v| checkEveryPattern(v.child, Part),
         .@"struct" => |s| {
-            if (s.layout == .auto) @compileError("an overlap alternative holds only items every bit pattern of which is a value; " ++ @typeName(T) ++ " in " ++ @typeName(Part) ++ " is an auto-layout struct, whose padding and fields are not");
+            if (s.layout == .@"packed") {
+                if (@bitSizeOf(T) != @sizeOf(T) * 8) @compileError(only_every_pattern ++ @typeName(T) ++ " in " ++ @typeName(Part) ++ " does not fill its bytes");
+                return checkEveryBit(T, Part);
+            }
+            if (s.layout == .auto) @compileError(only_every_pattern ++ @typeName(T) ++ " in " ++ @typeName(Part) ++ " is an auto-layout struct, whose padding and fields are not");
             for (s.field_types) |ft| checkEveryPattern(ft, Part);
         },
-        else => @compileError("an overlap alternative holds only items every bit pattern of which is a value (integers, floats, and arrays, vectors and extern or packed structs of them); " ++ @typeName(T) ++ " in " ++ @typeName(Part) ++ " is not"),
+        else => @compileError(not_every_pattern ++ @typeName(T) ++ " in " ++ @typeName(Part) ++ " is not"),
     }
 }
+
+/// A packed struct's fields: each takes exactly its bits, so an integer of any width is a value at
+/// every pattern of them.
+fn checkEveryBit(comptime T: type, comptime Part: type) void {
+    for (@typeInfo(T).@"struct".field_types) |ft| switch (@typeInfo(ft)) {
+        .int, .float => {},
+        .@"struct" => checkEveryBit(ft, Part),
+        else => @compileError(not_every_pattern ++ @typeName(ft) ++ " in " ++ @typeName(Part) ++ " is not"),
+    };
+}
+
+const only_every_pattern = "an overlap alternative holds only items every bit pattern of which is a value; ";
+const not_every_pattern = "an overlap alternative holds only items every bit pattern of which is a value (floats, integers that fill their bytes, and arrays, vectors and extern or packed structs of them); ";
 
 /// A part's alignment, worked out once per type: a type-returning function is cached, so a
 /// deep nest of parts costs its depth, not its paths.

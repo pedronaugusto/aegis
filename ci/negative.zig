@@ -376,6 +376,28 @@ const cases = [_]Case{
     \\    _ = parts.Block(struct { shared: Shared });
     \\}
     },
+    .{ .name = "parts_overlap_partial_int", .message = "u21 in []u21 does not fill its bytes", .source =
+    \\const parts = @import("aegis").parts;
+    \\const Shared = struct { pub const arrangement: parts.Arrangement = .overlap; bytes: []u8, points: []u21 };
+    \\comptime {
+    \\    _ = parts.Block(struct { shared: Shared });
+    \\}
+    },
+    .{ .name = "parts_overlap_partial_packed", .message = "does not fill its bytes", .source =
+    \\const parts = @import("aegis").parts;
+    \\const Color = packed struct(u24) { r: u8, g: u8, b: u8 };
+    \\const Shared = struct { pub const arrangement: parts.Arrangement = .overlap; words: []u32, colors: []Color };
+    \\comptime {
+    \\    _ = parts.Block(struct { shared: Shared });
+    \\}
+    },
+    .{ .name = "parts_overlap_sentinel", .message = "ends in a value its type fixes", .source =
+    \\const parts = @import("aegis").parts;
+    \\const Shared = struct { pub const arrangement: parts.Arrangement = .overlap; words: []u32, names: [][7:0]u8 };
+    \\comptime {
+    \\    _ = parts.Block(struct { shared: Shared });
+    \\}
+    },
     .{ .name = "parts_overlap_auto_struct", .message = "is an auto-layout struct", .source =
     \\const parts = @import("aegis").parts;
     \\const Shared = struct { pub const arrangement: parts.Arrangement = .overlap; bytes: []u8, pairs: []struct { a: u32, b: u16 } };
