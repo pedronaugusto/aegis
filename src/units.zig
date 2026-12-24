@@ -158,8 +158,8 @@ inline fn scaledFor(comptime Target: type, comptime numerator: u64, comptime den
         // The same scale is a widening or the identity: the value itself, with no wide product to narrow again.
         if (comptime n == 1 and d == 1) return value;
         // The wide type has the target's signedness, so the narrowing is a plain truncate: an unsigned target
-        // only ever takes an unsigned source here. It is never narrower than the target, which a truncate
-        // cannot widen into.
+        // only ever takes an unsigned source here. It is never narrower than the target: the
+        // language defines a truncate only into as many bits or fewer.
         const wide = @Int(@typeInfo(Target).int.signedness, @max(@bitSizeOf(Source) + 65, @bitSizeOf(Target)));
         const product = @as(wide, value) * n;
         if (comptime d == 1) return @truncate(product);
