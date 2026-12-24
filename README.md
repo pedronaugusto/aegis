@@ -2,17 +2,21 @@
 
 Explicit safety types for any Zig project: inline and allocated secrets, guarded data and publication, bounded storage/admission, explicit owners, checked scalar arithmetic, audited value kernels, distinct IDs and units, checked generational storage, refined input adapters, bounded public diagnostics, comptime typestate machines, scope lifetimes, and executable contracts. Runtime code depends only on std; required wiping, locking, arithmetic, range and conversion checks remain enabled in every build.
 
-Every module has a release contract the gate holds and an example the build runs ([Release contracts](#release-contracts)). The API can still change before 1.0.
+Every module has a release contract the gate holds and an example the build runs ([Release contracts](#release-contracts)).
 
 ## Install
 
-Requires Zig 0.17.0:
+Requires Zig 0.17.0 or a later 0.17:
 
 ```sh
 zig fetch --save=aegis git+https://github.com/pedronaugusto/aegis#main
 ```
 
 Add the dependency's one module, `aegis`, and import it as `@import("aegis")`; everything below is a namespace of it (`aegis.handle`, `aegis.secret`, `aegis.int`, ...), with the synchronization types and the secret owners at the root (`aegis.Guarded`, `aegis.Atomic`, `aegis.Secret`, ...). Zig compiles only what a program uses, so the namespaces left alone cost nothing. Consumers fetch neither preflight nor shakedown.
+
+## Stability
+
+aegis is 0.x and tracks Zig 0.17. A breaking change comes only in a minor release (0.5 to 0.6), with an entry in the [CHANGELOG](CHANGELOG.md) saying what changed and what to write instead; a patch release never breaks.
 
 ## Usage
 
