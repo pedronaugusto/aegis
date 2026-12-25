@@ -4,6 +4,8 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-25
+
 ### Breaking
 
 - `bounded.Array(T, N).append`, `bounded.Buffer(T).append`, `bounded.Ring(T, N).push` and `bounded.RingBuffer(T).push` take the value: `list.append(7)`. For a pointer to it, and for a type that declares `moveInto`, `appendFrom(&value)` and `pushFrom(&value)`.
