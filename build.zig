@@ -21,9 +21,11 @@ pub fn dev(b: *std.Build, tools: type) void {
     const package = b.dependency("aegis", .{ .target = target, .optimize = optimize });
     const p = package.builder;
     const aegis = package.module("aegis");
-    // The checking programs run on the host, so they import aegis built for it.
-    const host_aegis = b.dependency("aegis", .{ .target = b.graph.host, .optimize = .safe }).module("aegis");
     const preflight = tools.preflight;
+    // The checking programs run on the host, so they import aegis built for it; the lint reads
+    // them for x86_64 Linux on every host.
+    const host = preflight.toolTarget(b);
+    const host_aegis = b.dependency("aegis", .{ .target = host, .optimize = .safe }).module("aegis");
     const test_step = b.step("test", "Run focused ownership and synchronization tests");
     const check = b.step("check", "Compile all tests without execution");
     const m = testModule(b, target, optimize);
@@ -73,7 +75,7 @@ pub fn dev(b: *std.Build, tools: type) void {
     // README's contract table, which the docs check keeps in step.
     const catalogue = b.addExecutable(.{ .name = "aegis-catalogue", .root_module = b.createModule(.{
         .root_source_file = p.path("ci/catalogue.zig"),
-        .target = b.graph.host,
+        .target = host,
         .optimize = .safe,
         .imports = &.{.{ .name = "aegis", .module = host_aegis }},
     }) });
@@ -96,19 +98,19 @@ pub fn dev(b: *std.Build, tools: type) void {
     // The mode matrix: each module's stops, in exactly the builds its contract names.
     const mode_matrix = b.addExecutable(.{ .name = "aegis-modes", .root_module = b.createModule(.{
         .root_source_file = p.path("ci/modes_check.zig"),
-        .target = b.graph.host,
+        .target = host,
         .optimize = .safe,
         .imports = &.{.{ .name = "aegis", .module = host_aegis }},
     }) });
     const run_modes = b.addRunArtifact(mode_matrix);
-    contractBinaries(b, p, run_modes, "ci/modes.zig", &.{ .debug, .safe, .fast, .small });
+    contractBinaries(b, p, host, run_modes, "ci/modes.zig", &.{ .debug, .safe, .fast, .small });
     b.step("check-modes", "Require every module's stops in exactly the builds its contract names").dependOn(&run_modes.step);
 
     // Every module's layout against hand-written storage, held for each portable profile and
     // mode by compiling; the table each object carries is read back as the layout evidence.
     const layout_report = b.addExecutable(.{ .name = "aegis-layouts", .root_module = b.createModule(.{
         .root_source_file = p.path("ci/layout_report.zig"),
-        .target = b.graph.host,
+        .target = host,
         .optimize = .safe,
         .imports = &.{.{ .name = "aegis", .module = host_aegis }},
     }) });
@@ -126,7 +128,7 @@ pub fn dev(b: *std.Build, tools: type) void {
 
     const negative = b.addExecutable(.{ .name = "aegis-negative", .root_module = b.createModule(.{
         .root_source_file = p.path("ci/negative.zig"),
-        .target = b.graph.host,
+        .target = host,
         .optimize = .safe,
     }) });
     const run_negative = b.addRunArtifact(negative);
@@ -135,7 +137,7 @@ pub fn dev(b: *std.Build, tools: type) void {
     b.step("check-negative", "Require the compile error each misuse of a public type names").dependOn(&run_negative.step);
     const codegen = b.addExecutable(.{ .name = "aegis-codegen", .root_module = b.createModule(.{
         .root_source_file = p.path("ci/codegen.zig"),
-        .target = b.graph.host,
+        .target = host,
         .optimize = .safe,
     }) });
     const run_codegen = b.addRunArtifact(codegen);
@@ -145,7 +147,7 @@ pub fn dev(b: *std.Build, tools: type) void {
     b.step("check-parity", "Require the instructions, layouts and erasure of hand-written code in ReleaseFast and ReleaseSafe on x86-64 and AArch64").dependOn(&run_codegen.step);
     const contracts = b.addExecutable(.{ .name = "aegis-contracts", .root_module = b.createModule(.{
         .root_source_file = p.path("ci/contracts.zig"),
-        .target = b.graph.host,
+        .target = host,
         .optimize = .safe,
     }) });
     const run_contracts = b.addRunArtifact(contracts);
@@ -156,7 +158,7 @@ pub fn dev(b: *std.Build, tools: type) void {
     portableProfiles(b, p, contracts_step, "ci/scalars.zig", &.{.fast});
     const choices_codegen = b.addExecutable(.{ .name = "aegis-choices-codegen", .root_module = b.createModule(.{
         .root_source_file = p.path("ci/choice_codegen.zig"),
-        .target = b.graph.host,
+        .target = host,
         .optimize = .safe,
         .imports = &.{.{ .name = "aegis", .module = host_aegis }},
     }) });
@@ -165,7 +167,7 @@ pub fn dev(b: *std.Build, tools: type) void {
     const choice_evidence = run_choices_codegen.addOutputDirectoryArg2("choices", .{});
     run_choices_codegen.setCwd(p.path("."));
     b.step("check-choices", "Audit the instructions of the Choice kernels' callers for secret branches and addresses on every listed profile").dependOn(&run_choices_codegen.step);
-    const choices_negative = b.addExecutable(.{ .name = "aegis-choices-negative", .root_module = b.createModule(.{ .root_source_file = p.path("ci/choice_negative.zig"), .target = b.graph.host, .optimize = .safe, .imports = &.{.{ .name = "aegis", .module = host_aegis }} }) });
+    const choices_negative = b.addExecutable(.{ .name = "aegis-choices-negative", .root_module = b.createModule(.{ .root_source_file = p.path("ci/choice_negative.zig"), .target = host, .optimize = .safe, .imports = &.{.{ .name = "aegis", .module = host_aegis }} }) });
     const run_choices_negative = b.addRunArtifact(choices_negative);
     run_choices_negative.addArg(b.graph.zig_exe);
     run_choices_negative.setCwd(p.path("."));
@@ -195,13 +197,13 @@ pub fn dev(b: *std.Build, tools: type) void {
     const focused = b.addTest(.{ .root_module = m, .filters = filters, .use_llvm = true });
     focus.dependOn(&b.addRunArtifact(focused).step);
     const safety_check = b.step("check-handles-input", "Require the layouts, instructions, portable profiles and compile rejections of handles, checked input and error context");
-    const safety_codegen = b.addExecutable(.{ .name = "safety_codegen", .root_module = b.createModule(.{ .root_source_file = p.path("ci/safety_codegen.zig"), .target = b.graph.host, .optimize = .safe }) });
+    const safety_codegen = b.addExecutable(.{ .name = "safety_codegen", .root_module = b.createModule(.{ .root_source_file = p.path("ci/safety_codegen.zig"), .target = host, .optimize = .safe }) });
     const run_safety_codegen = b.addRunArtifact(safety_codegen);
     run_safety_codegen.addArg(b.graph.zig_exe);
     const safety_evidence = run_safety_codegen.addOutputDirectoryArg2("handles-input", .{});
     run_safety_codegen.setCwd(p.path("."));
     safety_check.dependOn(&run_safety_codegen.step);
-    const safety_negative = b.addExecutable(.{ .name = "safety_negative", .root_module = b.createModule(.{ .root_source_file = p.path("ci/safety_negative.zig"), .target = b.graph.host, .optimize = .safe }) });
+    const safety_negative = b.addExecutable(.{ .name = "safety_negative", .root_module = b.createModule(.{ .root_source_file = p.path("ci/safety_negative.zig"), .target = host, .optimize = .safe }) });
     const run_safety_negative = b.addRunArtifact(safety_negative);
     run_safety_negative.addArg(b.graph.zig_exe);
     run_safety_negative.setCwd(p.path("."));
@@ -216,14 +218,14 @@ pub fn dev(b: *std.Build, tools: type) void {
         const big_endian = b.resolveTargetQuery(query);
         for ([_]std.lang.Optimize{ .debug, .safe, .fast }) |mode| flat_step.dependOn(&b.addObject(.{ .name = "flat_profiles", .root_module = contractModule(b, p, "ci/flat_profiles.zig", big_endian, mode) }).step);
     }
-    const state_check = b.addExecutable(.{ .name = "aegis-state-contracts", .root_module = b.createModule(.{ .root_source_file = p.path("ci/state_check.zig"), .target = b.graph.host, .optimize = .safe }) });
+    const state_check = b.addExecutable(.{ .name = "aegis-state-contracts", .root_module = b.createModule(.{ .root_source_file = p.path("ci/state_check.zig"), .target = host, .optimize = .safe }) });
     const run_state = b.addRunArtifact(state_check);
     run_state.addArg(b.graph.zig_exe);
     run_state.setCwd(p.path("."));
     const state_step = b.step("check-state", "Require typestate intended-reason rejections and portable profiles");
     state_step.dependOn(&run_state.step);
     portableProfiles(b, p, state_step, "ci/state_values.zig", &.{ .safe, .fast });
-    const scope_check = b.addExecutable(.{ .name = "aegis-scope-contracts", .root_module = b.createModule(.{ .root_source_file = p.path("ci/scope_check.zig"), .target = b.graph.host, .optimize = .safe }) });
+    const scope_check = b.addExecutable(.{ .name = "aegis-scope-contracts", .root_module = b.createModule(.{ .root_source_file = p.path("ci/scope_check.zig"), .target = host, .optimize = .safe }) });
     const run_scope = b.addRunArtifact(scope_check);
     run_scope.addArg(b.graph.zig_exe);
     run_scope.setCwd(p.path("."));
@@ -296,9 +298,9 @@ const layout_profiles = [_]std.Target.Query{
 
 /// A contract program in each mode its check runs it in, the binaries passed to the
 /// check in that order. The build compiles them, so it states what they import.
-fn contractBinaries(b: *std.Build, p: *std.Build, run: *std.Build.Step.Run, source: []const u8, modes: []const std.lang.Optimize) void {
+fn contractBinaries(b: *std.Build, p: *std.Build, host: std.Build.ResolvedTarget, run: *std.Build.Step.Run, source: []const u8, modes: []const std.lang.Optimize) void {
     for (modes) |mode| {
-        const program = b.addExecutable(.{ .name = b.fmt("{s}-{t}", .{ std.Io.Dir.path.stem(source), mode }), .root_module = contractModule(b, p, source, b.graph.host, mode) });
+        const program = b.addExecutable(.{ .name = b.fmt("{s}-{t}", .{ std.Io.Dir.path.stem(source), mode }), .root_module = contractModule(b, p, source, host, mode) });
         run.addFileArg(program.getEmittedBin());
     }
 }
