@@ -7,8 +7,8 @@
     .dependencies = .{},
     .dev_dependencies = .{
         .shakedown = .{
-            .url = "git+https://github.com/pedronaugusto/shakedown?ref=v0.8.3#6f72708d7d75a810dc9b33bd6d8ebba476647ab9",
-            .hash = "shakedown-0.8.3-BR8U4zqoIADizT7FXO9_DKEk-XIkExhQkcpBoZRGcwCO",
+            .url = "git+https://github.com/pedronaugusto/shakedown?ref=v0.9.0#ed18b4b88aa3ab307802498d474d9537e0cb7138",
+            .hash = "shakedown-0.9.0-BR8U48_kIgAEUIgIUgU3FaCq_J7wn4_1wequfcaKYVaB",
         },
     },
     .tools = .{
