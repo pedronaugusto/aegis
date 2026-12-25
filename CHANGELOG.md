@@ -6,14 +6,15 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 
 ### Breaking
 
-- `bounded.Array.append`, `Buffer.append`, `Ring.push` and `RingBuffer.push` take the value: `list.append(7)`. For a pointer to it, and for a type that declares `moveInto`, `appendFrom(&value)` and `pushFrom(&value)`.
+- `bounded.Array(T, N).append`, `bounded.Buffer(T).append`, `bounded.Ring(T, N).push` and `bounded.RingBuffer(T).push` take the value: `list.append(7)`. For a pointer to it, and for a type that declares `moveInto`, `appendFrom(&value)` and `pushFrom(&value)`.
 - `int.cast`, and every conversion of `units`, decides a `c_long`, a `c_ulong` or a `c_char` as it does a `usize`, the same on every target: an `i64` into a `c_long` can fail everywhere, where it carried an error on Windows and none on Linux and macOS, and a `c_long` into an `i32` the same the other way round. A call written without `try` for one target takes one now.
 - `flat.Flat` refuses `c_long`, `c_ulong`, `c_char` and `c_longdouble` at compile time, as it does `usize`: their width or sign is the target's, so an image written on one target would not read on another. The same holds for the integer under an enum or a union's tag. Name the width: `i64`, `u8`.
-- `flat.Flat(T).builder` and the builder's `set`, `begin`, `append` and `appendSlice` fail with `Region.Error`, where they failed with `flat.Error`: a commit the system refuses is `OutOfMemory`, as the region says it, and no longer `LimitExceeded`, which told a caller its input was too large.
+- `flat.Flat(T).builder` and the builder's `flat.Flat(T).Builder.set`, `flat.Flat(T).Builder.begin`, `flat.Flat(T).Builder.append` and `flat.Flat(T).Builder.appendSlice` fail with `Region.Error`, where they failed with `flat.Error`: a commit the system refuses is `OutOfMemory`, as the region says it, and no longer `LimitExceeded`, which told a caller its input was too large.
 - `parts.Block` refuses an `.overlap` alternative of an integer that does not fill its bytes (`u21`, `u7`), of a packed struct of such a width, and of a sentinel-terminated array. Bytes another alternative wrote are not always a value of one, and reading them was illegal behavior. Hold a `u32`, or a packed struct of 8, 16, 32, ... bits, whose fields may have any width.
-- `pop` on every `bounded` container returns an optional, null when it is empty. For a destination, `popInto(&out)`, with `error.Empty`.
-- `bounded.Ring.overwrite` and `RingBuffer.overwrite` take the value and return the one pushed out, or null. For pointers, `overwriteFrom(&value, &evicted)`.
+- `pop` on every `bounded` container (`bounded.Array(T, N).pop`, `bounded.Buffer(T).pop`, `bounded.Ring(T, N).pop`, `bounded.RingBuffer(T).pop`) returns an optional, null when it is empty. For a destination, `popInto(&out)`, with `error.Empty`.
+- `bounded.Ring(T, N).overwrite` and `bounded.RingBuffer(T).overwrite` take the value and return the one pushed out, or null. For pointers, `overwriteFrom(&value, &evicted)`.
 - `own.Owned.initFrom`, `own.OwnedIo.initFrom`, `state.Machine.At.initFrom` and `state.Machine.Carrying.initFrom` work on the storage the result lives in: `var owner: Owner = undefined; owner.initFrom(&source);`, where they returned it. The returned value was a copy the payload's `moveInto` never saw: it could leave a secret's bytes behind, and a payload that points into itself pointed at a frame that was gone.
+- Internal fields have other types, and none is for a caller: `Lazy(T).aegis_state` and `Once(T).aegis_state` are cells of aegis's own `Atomic`, as a scope's generation is, which is an enum of its own and no longer a `u64` (`scope.Slot.generation`, `scope.Table(Brand).Slot.generation`, `scope.Table(Brand).aegis_slots`, `scope.Ref(Brand, P).aegis_generation`, `scope.Ref(Brand, P).aegis_slot`, and `Plain.raw`, `Plain.init`, `Plain.load` and `Plain.store` behind them on 32-bit targets). `scope.Table(Brand).init` takes the slots as before: `var slots: [4]Requests.Slot = undefined;`.
 
 ### Added
 
@@ -31,7 +32,7 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 
 ### Removed
 
-- Breaking: `own.MustUse`: return the value itself. Zig refuses a call whose result is unused, so a caller reads it, or writes `_ =` and says why in a comment. A result that has to be released is an `own.Owned`.
+- Breaking: `own.MustUse`: return the value itself. Zig refuses a call whose result is unused, so a caller reads it, or writes `_ =` and says why in a comment. A result that has to be released is an `own.Owned`. Its members go with it: `own.MustUse(T, obligation).init`, `own.MustUse(T, obligation).take`, `own.MustUse(T, obligation).acknowledge`, `own.MustUse(T, obligation).deinit` and the fields `own.MustUse(T, obligation).aegis_data`, `own.MustUse(T, obligation).aegis_live` and `own.MustUse(T, obligation).aegis_pending`; `lint_rules` names it no longer.
 
 ### Changed
 
