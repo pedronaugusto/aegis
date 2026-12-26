@@ -330,7 +330,8 @@ fn sharedAllocation(gpa: std.mem.Allocator) !void {
 }
 
 test "A6 Shared create fails without effect on every allocation and leaves the source with the caller" {
-    try t.checkAllAllocationFailures(t.allocator, sharedAllocation, .{});
+    var no_resize = shake.alloc.NoResize.init(t.allocator);
+    try t.checkAllAllocationFailures(no_resize.allocator(), sharedAllocation, .{});
 }
 
 const Keyed = struct {
@@ -389,7 +390,8 @@ fn sharedWithAllocation(gpa: std.mem.Allocator) !void {
 }
 
 test "A6 Shared createInPlace fails without effect on every allocation" {
-    try t.checkAllAllocationFailures(t.allocator, sharedWithAllocation, .{});
+    var no_resize = shake.alloc.NoResize.init(t.allocator);
+    try t.checkAllAllocationFailures(no_resize.allocator(), sharedWithAllocation, .{});
 }
 
 const Churn = struct {

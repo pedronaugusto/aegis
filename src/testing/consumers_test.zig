@@ -48,8 +48,7 @@ const Observe = struct {
 
 fn construction(gpa: std.mem.Allocator, fail_after_move: bool) !void {
     @setRuntimeSafety(true);
-    var no_resize = shake.alloc.NoResize.init(gpa);
-    var observed: Observe = .{ .child = no_resize.allocator() };
+    var observed: Observe = .{ .child = gpa };
     defer std.debug.assert(observed.allocations == observed.frees);
     const a = observed.allocator();
     var source = Secret([48]u8).init(@splat(0x6b));
@@ -83,8 +82,9 @@ fn construction(gpa: std.mem.Allocator, fail_after_move: bool) !void {
 }
 
 test "Consumer allocation-failure construction observes every wipe before free" {
-    try std.testing.checkAllAllocationFailures(std.testing.allocator, construction, .{false});
-    try std.testing.expectError(error.Aborted, construction(std.testing.allocator, true));
+    var no_resize = shake.alloc.NoResize.init(std.testing.allocator);
+    try std.testing.checkAllAllocationFailures(no_resize.allocator(), construction, .{false});
+    try std.testing.expectError(error.Aborted, construction(no_resize.allocator(), true));
 }
 
 const Counts = struct { jobs: usize = 0, bytes: usize = 0 };
