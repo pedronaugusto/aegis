@@ -11,7 +11,7 @@ pub const Choice = packed struct(u1) {
     aegis_bit: u1,
     pub const FromBitError = error{InvalidBit};
     /// Whether this build is one whose lowering of these kernels `zig build check-choices`
-    /// inspects: the LLVM backend of Zig 0.17.0 or 0.17.1, a listed target and CPU model with
+    /// inspects: the LLVM backend of Zig 0.17.1, a listed target and CPU model with
     /// that model's own features, and side-channel mitigations on. Other builds run the same source,
     /// without that evidence; a caller that requires it asserts this at compile time.
     pub const audited: bool = auditedBuild();
@@ -122,8 +122,8 @@ inline fn partialOverlap(comptime N: usize, out: *[N]u8, source: *const [N]u8) b
     return if (d > s) d - s < N else s - d < N;
 }
 /// The Zig releases `zig build check-choices` inspected, each with its own compiles. A release joins
-/// the list once check-choices has passed on it and ci/workflow.json runs the check with it.
-const audited_zigs = [_][]const u8{ "0.17.0", "0.17.1" };
+/// the list once check-choices has passed on it and hosted CI runs the check with it.
+const audited_zigs = [_][]const u8{"0.17.1"};
 
 fn auditedBuild() bool {
     for (audited_zigs) |zig| {
@@ -145,8 +145,8 @@ fn auditedBuild() bool {
             else => unreachable,
         };
         // Zig 0.17.1 compiles for every Apple model without `fuse_aes`, whatever `-mcpu` says
-        // (std.zig.system, Zig issue 37215); 0.17.0 keeps it.
-        if (builtin.zig_version.patch != 0 and arch == .aarch64 and os == .macos) cpu.features.removeFeature(@backingInt(std.Target.aarch64.Feature.fuse_aes));
+        // (std.zig.system, Zig issue 37215).
+        if (arch == .aarch64 and os == .macos) cpu.features.removeFeature(@backingInt(std.Target.aarch64.Feature.fuse_aes));
         if (std.mem.eql(u8, builtin.target.cpu.model.name, cpu.model.name) and builtin.target.cpu.features.eql(cpu.features)) return true;
     }
     return false;

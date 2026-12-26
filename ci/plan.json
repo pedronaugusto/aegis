@@ -14,42 +14,42 @@
         {
           "name": "source checks",
           "os": "ubuntu-latest",
-          "work": "abfafcbf9065baeaf9f0990d6e1fcab98ddf094a3bfe0abc84aab3029dd093f4"
+          "work": "b759bfdaa21f7bb858547440e762871e8e012f402c5433cd1469ee52f7d0f4e0"
         },
         {
           "name": "documented snippets",
           "os": "ubuntu-latest",
-          "work": "ca097becc7eee0e7abecc2fef53cc05d13ef0ec220df81d4e86f7b22428a60c5"
+          "work": "c8c08f6b09e9e47b1368c3d078500485fe6cbbf5e2ed8dad16d9b1b4fbd61d15"
         },
         {
           "name": "test (ubuntu-latest, Debug)",
           "os": "ubuntu-latest",
-          "work": "80215edfb624c9ad7106d7aa6919a4b0ec64fdc2fae88fbd7ef89189c2619efc"
+          "work": "215e02f65712b04b0701efeb950787ec68526cb786da86c6dccd98335707b571"
         },
         {
           "name": "test (macos-latest, Debug)",
           "os": "macos-latest",
-          "work": "c7a7afbc97aa8daabe2dc648794da57bf8c8695912185b3e8ebfe7e58d587117"
+          "work": "42c0313685da57305a6b1c0543d7d3b473f96e82d016cfe70c12e147bf786c9f"
         },
         {
           "name": "test (windows-latest, Debug)",
           "os": "windows-latest",
-          "work": "45970063d2901590e9085884a9548ea7d41a7d543a7ecc3e6551bf592346ee3f"
+          "work": "76d9b3ac5bfbff0c8ff53fc4aec569c2827cc36c258c15172a484af990e7b4e2"
         },
         {
           "name": "options",
           "os": "ubuntu-latest",
-          "work": "dcaaa1d8d19b6b820739339935645973d3d8c554c16acf716c14eca2d72a8e2c"
+          "work": "fb8731df4233459276d2837984dc4ba386fdac5d0dfb0fa9285dfde8a14092a0"
         },
         {
           "name": "Contracts (values)",
           "os": "ubuntu-latest",
-          "work": "96fc4a5245f4f6c1a13a2e254e12bbd1e0d47cee4c1c1d04901a4e1e216e250c"
+          "work": "9fcc0e9cfbf78abc002b6897ada39e70c71c0d002808d8cb10a67324bf2a13a2"
         },
         {
           "name": "Contracts (choices)",
           "os": "ubuntu-latest",
-          "work": "76d7ad0b65d3dea744ed1f02a73fc35408830f178a80f790c7a35fc7eea3cf6e"
+          "work": "5dbc67335383cd634a2409aa04eb9d252e53008171a295e41867c523fe957e72"
         }
       ]
     },
@@ -64,67 +64,67 @@
         {
           "name": "source checks",
           "os": "ubuntu-latest",
-          "work": "3561c7dfd604a7aa4e731dd601174c1c186d7504fc768e78f374f87ce86b24b3"
+          "work": "536f60a4e00d06d2fa7bc07d1418ad24a80aedcc6fc99b0fa22022d6391c089c"
         },
         {
           "name": "documented snippets",
           "os": "ubuntu-latest",
-          "work": "c929ac3f67a95a7d51b34e9df9c64ca1c01f344f6078ebbac0b59cae65df6f2f"
+          "work": "c30b093782ed5d2f881963bcc4d6d947f6f421d44b48a4e1bd75f6fdc5309593"
         },
         {
           "name": "test (ubuntu-latest, Debug)",
           "os": "ubuntu-latest",
-          "work": "80215edfb624c9ad7106d7aa6919a4b0ec64fdc2fae88fbd7ef89189c2619efc"
+          "work": "215e02f65712b04b0701efeb950787ec68526cb786da86c6dccd98335707b571"
         },
         {
           "name": "test (macos-latest, ReleaseSafe)",
           "os": "macos-latest",
-          "work": "4c57e29b332dc6a2b36db0f79e5c5ef7477bcaad791b4314697a5f32dbe19c6e"
+          "work": "2614405d999e3b0b2a0f02901591c4adffd1997b15ffa207783e22c3685940d5"
         },
         {
           "name": "test (windows-latest, ReleaseSafe)",
           "os": "windows-latest",
-          "work": "dcff5ad6cf81c42e517e1f7a30e4fdd873ee8bcaa020df1239f1b7cca49f3b0f"
+          "work": "a736549d62363896a525d96c21b5af3d3600fbcf0635094cd9ca6cb6d649e692"
         },
         {
           "name": "Cross compile",
           "os": "ubuntu-latest",
-          "work": "29f003a2fcc0d2d8e76bd595b5034bb7f26891a4af8b0fa7a8e5440b88859d2a"
+          "work": "feced752c0e6336889e63b28db9e4fb2ff04e8d3a54f6561c3cd6ed1eaaecb59"
         },
         {
           "name": "options",
           "os": "ubuntu-latest",
-          "work": "dcaaa1d8d19b6b820739339935645973d3d8c554c16acf716c14eca2d72a8e2c"
+          "work": "fb8731df4233459276d2837984dc4ba386fdac5d0dfb0fa9285dfde8a14092a0"
         },
         {
           "name": "Linux release legs (ReleaseSafe, hardened)",
           "os": "ubuntu-latest",
-          "work": "4dff8e782cfd3937298d3b8819a1a021fba65bc464a04df67687bfb348722837"
+          "work": "c79ddd8029dfd7e324bd6d54a41fa4fc458d407427ec6e3820150b2188a6d19f"
         },
         {
           "name": "test (ubuntu-latest, ReleaseFast)",
           "os": "ubuntu-latest",
-          "work": "0e2a1fc1cd55d9c9fe0fb8a99475e4409a7a7363de43bca1ad60c4c1826a222b"
+          "work": "a3224021f8726d0112d31fb2fcb1b7b18eebdfead497797f3bf653df6fabbe2a"
         },
         {
           "name": "SDK link (Windows)",
           "os": "windows-latest",
-          "work": "12f69a440937c8b2505a8c44a81e173dae35118216b0f943d9d1379a865eed44"
+          "work": "e59ee95a24d1bad17d4b4ba880a6a926156ac5942a6e1eb36a0f8be73103fb13"
         },
         {
           "name": "link (macOS) x86_64-macos",
           "os": "ubuntu-latest",
-          "work": "15850abdbe9a7ba7686da8294570e9c5e8a4eaea6cfb2a89c05944401d0d01bc"
+          "work": "058f2db7fbba7d4f9c3bb8d918021c819a8d60194fa8d471cc7ae2ec28a9880a"
         },
         {
           "name": "link (macOS) aarch64-macos",
           "os": "ubuntu-latest",
-          "work": "5ad4b69ea6b8342fa217fad21d6c085ae532832dd9deaeb39f289c2229919528"
+          "work": "51ecf308e4a4175d5a7d73e84967a9f5524dd801a506103e655158ea8acd7445"
         },
         {
           "name": "ThreadSanitizer (Linux)",
           "os": "ubuntu-latest",
-          "work": "328d9ec78ae5668b54c20bdd6d32eaee8df7d4733f5447aafe039b4ea7b8bf34"
+          "work": "4c0de8bfc1ae0a3e2cac37a4bab0f399b7c6028a6a64626daeb6fca72815057a"
         }
       ]
     },
@@ -132,59 +132,59 @@
       "name": "nightly",
       "dispatch": true,
       "at_once": {
-        "jobs": 15,
+        "jobs": 14,
         "macos": 1
       },
       "jobs": [
         {
           "name": "source checks",
           "os": "ubuntu-latest",
-          "work": "582019b315d25ad62a30a0d2a9c82d306dbf28d49722cf96c814c6dc94de1cb0"
+          "work": "d8e2c557efb9cb84404c44c2f3ffd9bb5c11459585d797e1d1f3f3d9f1635fc9"
         },
         {
           "name": "Linux release legs (ReleaseSafe, hardened)",
           "os": "ubuntu-latest",
-          "work": "4dff8e782cfd3937298d3b8819a1a021fba65bc464a04df67687bfb348722837"
+          "work": "c79ddd8029dfd7e324bd6d54a41fa4fc458d407427ec6e3820150b2188a6d19f"
         },
         {
           "name": "Linux release legs (ReleaseFast, coverage)",
           "os": "ubuntu-latest",
-          "work": "8f601092c22caace807a6ef909195a827731ea4a984e0241809e7e4bc4defb74"
+          "work": "343ba919ff886227ea9f1be48b9137abd18f6ddf15330e8974b945c0dfd461e2"
         },
         {
           "name": "test (macos-latest, ReleaseSafe)",
           "os": "macos-latest",
-          "work": "4c57e29b332dc6a2b36db0f79e5c5ef7477bcaad791b4314697a5f32dbe19c6e"
+          "work": "2614405d999e3b0b2a0f02901591c4adffd1997b15ffa207783e22c3685940d5"
         },
         {
           "name": "test (windows-latest, ReleaseSafe)",
           "os": "windows-latest",
-          "work": "dcff5ad6cf81c42e517e1f7a30e4fdd873ee8bcaa020df1239f1b7cca49f3b0f"
+          "work": "a736549d62363896a525d96c21b5af3d3600fbcf0635094cd9ca6cb6d649e692"
         },
         {
           "name": "test (ubuntu-24.04-arm, Debug)",
           "os": "ubuntu-24.04-arm",
-          "work": "7c21bfbb83c9059632a40589ab3a490c031c33036dcbd04399e53efec0b2bba8"
+          "work": "48ffc84f4d04aec0c342ab2b533fc1e32b05162cd95239bc97a3d2e896d718b3"
         },
         {
           "name": "test (windows-11-arm, ReleaseSafe)",
           "os": "windows-11-arm",
-          "work": "704e0972dc5f16fdd2f3820e7114e31621b5003647586bc0f76f924632704d4b"
+          "work": "692f2b62b447aeea3d029962b245de58c156cb2a51e200d5e95e7a5b2fa7f8b2"
         },
         {
           "name": "test (x86_64-linux-musl on ubuntu-latest, Debug)",
           "os": "ubuntu-latest",
-          "work": "3500fa64e322b09876481922e1ceddc5b067e75f59bb725de758f230a0897bd9"
+          "work": "7d2a60a40c754af94b709115127c23619d8a5c8918da0845d3e9693137bc47c1"
         },
         {
           "name": "test (riscv64-linux on its kernel under QEMU, ReleaseSafe)",
           "os": "ubuntu-latest",
-          "work": "6efccd6ff6aff9aaf782d9556b43f606e31196a474bc6f688114989ddf55c58b"
+          "work": "fa03cf306ad89e98121ec2b7052555c9274cba34269f66667554ec4d78c9f885"
         },
         {
           "name": "test (x86_64-freebsd on its kernel under KVM, Debug)",
           "os": "ubuntu-latest",
-          "work": "465f2f4a32e9c7a44475497156711bdfbfe18080f5ff11bfbecd4dffec151112"
+          "work": "ad31057f6a3b9c85524560ccce3bd038fc98888bd42d7326ce8c24d080f2e693"
         },
         {
           "name": "hardened-tsan",
@@ -202,14 +202,9 @@
           "work": "64017b5ab496b4f4ac6f21e0e284f2a88dae94ea5af6708239a6e2eb1ebdfc43"
         },
         {
-          "name": "Contracts (choices, Zig 0.17.1)",
-          "os": "ubuntu-latest",
-          "work": "5dbc67335383cd634a2409aa04eb9d252e53008171a295e41867c523fe957e72"
-        },
-        {
           "name": "ThreadSanitizer (Linux)",
           "os": "ubuntu-latest",
-          "work": "328d9ec78ae5668b54c20bdd6d32eaee8df7d4733f5447aafe039b4ea7b8bf34"
+          "work": "4c0de8bfc1ae0a3e2cac37a4bab0f399b7c6028a6a64626daeb6fca72815057a"
         }
       ]
     }

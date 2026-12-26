@@ -6,7 +6,7 @@ Every module has a release contract the gate holds and an example the build runs
 
 ## Install
 
-Requires Zig 0.17.0 or a later 0.17:
+Requires Zig 0.17.1:
 
 ```sh
 zig fetch --save=aegis git+https://github.com/pedronaugusto/aegis#main
@@ -16,7 +16,7 @@ Add the dependency's one module, `aegis`, and import it as `@import("aegis")`; e
 
 ## Stability
 
-aegis is 0.x and tracks Zig 0.17. A breaking change comes only in a minor release (0.5 to 0.6), with an entry in the [CHANGELOG](CHANGELOG.md) saying what changed and what to write instead; a patch release never breaks.
+aegis is 0.x and tracks Zig 0.17.x. A breaking change comes only in a minor release (0.5 to 0.6), with an entry in the [CHANGELOG](CHANGELOG.md) saying what changed and what to write instead; a patch release never breaks.
 
 ## Usage
 
@@ -244,7 +244,7 @@ aegis ships with no dependencies. [preflight](https://github.com/pedronaugusto/p
 
 Development runs through bay. `bay test` runs the suite, the examples and `bay lint` (source, docs and structure); `bay test -Dtest-filter=Lazy` runs the cases whose names contain it, and `bay test-handles-input -Dtest-filter=Lazy` those alone, without the examples and the lint. `bay check` compiles the suite and the examples; `bay bench` runs own-operation A/B by hand, and CI compiles the benchmark programs without timing them.
 
-`bay contracts` runs the release contracts; hosted CI runs its two groups, `contracts-values` and `contracts-choices`, as separate jobs of the ci tier, each within its ten minutes, on every landing and so on every release commit, and `contracts-choices` with Zig 0.17.1 every night. `bay catalogue` checks that every public name, paired fixture, mode case, layout row and example belongs to one module, and prints the table above. `check-layouts` holds each module's layout against hand-written storage on the portable profiles in all four modes. `check-parity` and `check-handles-input` require paired release builds on x86-64 and AArch64 to emit the instructions of hand-written code, with volatile full-capacity erasure and lock ordering where they apply; `check-choices` audits the enclosing callers of the Choice kernels on the 20 audited profiles at three mitigation levels, and `check-choices-negative` the disclosure and support contracts. `check-modes` runs every deliberate violation in each mode and requires a stop exactly where the contract names one. The release tier runs the whole suite in ReleaseSafe and ReleaseFast under preflight's runner, beside Debug. `check-negative`, `check-state` and `check-scope` require intended-reason compile rejections; `check-contracts` calls through the raw integer ABI; `check-secret-bytes`, `check-guarded-bounded`, `check-state` and `check-scope` compile the portable 32-bit, wasm and freestanding profiles. The race cases use shakedown's portable baton-thread executor with deterministic seeded scheduling and virtual time; `test-native-races` contends natively, the races alone under `-Dthread-sanitizer=true` at hand; the release run and the nightly run the whole suite under ThreadSanitizer on Linux. `bay artifacts` writes the layout of every profile and the instructions of every pair under `zig-out/artifacts`.
+`bay contracts` runs the release contracts; hosted CI runs its two groups, `contracts-values` and `contracts-choices`, as separate jobs of the ci tier, each within its ten minutes, on every landing and so on every release commit. `bay catalogue` checks that every public name, paired fixture, mode case, layout row and example belongs to one module, and prints the table above. `check-layouts` holds each module's layout against hand-written storage on the portable profiles in all four modes. `check-parity` and `check-handles-input` require paired release builds on x86-64 and AArch64 to emit the instructions of hand-written code, with volatile full-capacity erasure and lock ordering where they apply; `check-choices` audits the enclosing callers of the Choice kernels on the 20 audited profiles at three mitigation levels, and `check-choices-negative` the disclosure and support contracts. `check-modes` runs every deliberate violation in each mode and requires a stop exactly where the contract names one. The release tier runs the whole suite in ReleaseSafe and ReleaseFast under preflight's runner, beside Debug. `check-negative`, `check-state` and `check-scope` require intended-reason compile rejections; `check-contracts` calls through the raw integer ABI; `check-secret-bytes`, `check-guarded-bounded`, `check-state` and `check-scope` compile the portable 32-bit, wasm and freestanding profiles. The race cases use shakedown's portable baton-thread executor with deterministic seeded scheduling and virtual time; `test-native-races` contends natively, the races alone under `-Dthread-sanitizer=true` at hand; the release run and the nightly run the whole suite under ThreadSanitizer on Linux. `bay artifacts` writes the layout of every profile and the instructions of every pair under `zig-out/artifacts`.
 
 ## Licence
 

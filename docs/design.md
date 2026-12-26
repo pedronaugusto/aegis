@@ -172,9 +172,8 @@ arithmetic and an empty inline-assembly register barrier, which every LLVM targe
 self-hosted backends accept. What differs is evidence. `zig build check-choices` inspects the
 lowering of the Zig that runs it, for the profiles in `src/secret/profiles.zig`
 (`aegis.secret.audited_profiles`), each in Debug, ReleaseSafe, ReleaseFast and ReleaseSmall
-and at the `basic`, `medium` and `full` side-channel mitigation levels. The audited Zigs are
-**0.17.0 and 0.17.1**, both with LLVM: hosted CI runs the check with 0.17.0 on every landing and
-with 0.17.1 every night:
+and at the `basic`, `medium` and `full` side-channel mitigation levels. The audited Zig is
+**0.17.1**, with LLVM: hosted CI runs the check with it on every landing:
 
 | Target | CPU models |
 |---|---|
@@ -187,10 +186,10 @@ with 0.17.1 every night:
 | x86_64-freebsd / openbsd / netbsd / dragonfly | baseline |
 | wasm32-freestanding | baseline (wasm bytecode; the engine's own compilation is not inspected) |
 
-`Choice.audited` is true when the build being compiled is one of them: one of those compilers
+`Choice.audited` is true when the build being compiled is one of them: that compiler
 and its LLVM backend, the target, and a CPU model with exactly that model's features, and
 mitigations not `none`. A model's features are the ones the compiler gives it: Zig 0.17.1
-compiles for every Apple model without `fuse_aes`, which 0.17.0 keeps. A build outside the list (another compiler, the self-hosted backend, `-mcpu=native`
+compiles for every Apple model without `fuse_aes`. A build outside the list (another compiler, the self-hosted backend, `-mcpu=native`
 on a model not listed or with features added or removed, 32-bit or another architecture)
 compiles and runs the same source without that evidence. Refusing to compile there, as the
 first release did, left a portable consumer such as a TLS library on comparisons with no

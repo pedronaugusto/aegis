@@ -1,5 +1,5 @@
 //! The builds `zig build check-choices` inspects: a target and a CPU model, each compiled
-//! with the LLVM backends of Zig 0.17.0 and 0.17.1 in every optimize mode and side-channel
+//! with the LLVM backend of Zig 0.17.1 in every optimize mode and side-channel
 //! mitigation level. `Choice.audited` is true for a build that is one of them. Pure data: no
 //! imports.
 

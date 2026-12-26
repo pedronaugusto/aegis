@@ -4,6 +4,10 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 
 ## [Unreleased]
 
+### Changed
+
+- Requires Zig 0.17.1 (`minimum_zig_version`), and `secret.Choice.audited` is true on 0.17.1 alone: it was true on 0.17.0 too.
+
 ## [0.6.0] - 2026-12-25
 
 ### Breaking

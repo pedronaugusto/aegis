@@ -30,15 +30,6 @@
       "setup": false
     },
     {
-      "name": "Contracts (choices, Zig 0.17.1)",
-      "step": "contracts-choices",
-      "zig": "0.17.1",
-      "tiers": [
-        "nightly"
-      ],
-      "setup": false
-    },
-    {
       "name": "ThreadSanitizer (Linux)",
       "step": "test",
       "args": [
