@@ -83,16 +83,6 @@ pub fn dev(b: *std.Build, tools: type) void {
     run_catalogue.addArgs(&examples);
     b.step("catalogue", "Require every module's contract, layout, kernels, mode cases and example; print the contract table").dependOn(&run_catalogue.step);
 
-    preflight.addCi(b, p, .{ .tests = test_step, .bench = .{
-        .programs = &.{ .{ .name = "owners", .source = "bench/owners.zig" }, .{ .name = "numeric", .source = "bench/numeric.zig" }, .{ .name = "choices", .source = "bench/choices.zig" }, .{ .name = "bytes", .source = "bench/bytes.zig" }, .{ .name = "guarded-bounded", .source = "bench/guarded_bounded.zig" }, .{ .name = "handles-input", .source = "bench/handles_input.zig" }, .{ .name = "gaps", .source = "bench/gaps.zig" }, .{ .name = "state", .source = "bench/state.zig" }, .{ .name = "scope", .source = "bench/scope.zig" }, .{ .name = "spin-rw-timing", .source = "bench/spin_rw_timing.zig" }, .{ .name = "replaces", .source = "bench/replaces.zig" } },
-        .imports = tools.preflight.Bench.importsFrom(benchImports),
-        .target = target,
-        .optimize = optimize,
-    } });
-    // preflight's benchmark API does not expose backend selection. Pin both
-    // benchmark executables and their CI object projections to audited LLVM.
-    var llvm_steps: std.AutoHashMapUnmanaged(*std.Build.Step, void) = .empty;
-    for (b.top_level_steps.values()) |step| choiceBenchmarkLlvm(b, &step.step, &llvm_steps);
     preflight.addConsumerCheck(b, p, .{ .package = "aegis", .program = p.path("ci/consumer.zig"), .modules = &.{"aegis"} });
 
     // The mode matrix: each module's stops, in exactly the builds its contract names.
@@ -243,6 +233,16 @@ pub fn dev(b: *std.Build, tools: type) void {
         .{ choice_evidence, "artifacts/kernels/choices" },
     }) |evidence| artifacts.dependOn(&b.addInstallDirectory(.{ .source_dir = evidence[0], .install_dir = .prefix, .install_subdir = evidence[1] }).step);
     contractGroups(b);
+    preflight.addCi(b, p, .{ .tests = test_step, .bench = .{
+        .programs = &.{ .{ .name = "owners", .source = "bench/owners.zig" }, .{ .name = "numeric", .source = "bench/numeric.zig" }, .{ .name = "choices", .source = "bench/choices.zig" }, .{ .name = "bytes", .source = "bench/bytes.zig" }, .{ .name = "guarded-bounded", .source = "bench/guarded_bounded.zig" }, .{ .name = "handles-input", .source = "bench/handles_input.zig" }, .{ .name = "gaps", .source = "bench/gaps.zig" }, .{ .name = "state", .source = "bench/state.zig" }, .{ .name = "scope", .source = "bench/scope.zig" }, .{ .name = "spin-rw-timing", .source = "bench/spin_rw_timing.zig" }, .{ .name = "replaces", .source = "bench/replaces.zig" } },
+        .imports = tools.preflight.Bench.importsFrom(benchImports),
+        .target = target,
+        .optimize = optimize,
+    } });
+    // preflight's benchmark API does not expose backend selection. Pin both
+    // benchmark executables and their CI object projections to audited LLVM.
+    var llvm_steps: std.AutoHashMapUnmanaged(*std.Build.Step, void) = .empty;
+    for (b.top_level_steps.values()) |step| choiceBenchmarkLlvm(b, &step.step, &llvm_steps);
 }
 
 /// Every example, listed rather than globbed: a build graph that scans a directory is not

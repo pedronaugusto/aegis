@@ -1,35 +1,6 @@
 {
   "site": {"description": "Types that make Zig code safe by construction", "category": "safety", "license": "MIT"},
   "policy": "family",
-  "sources": [
-    "src"
-  ],
-  "glint": {
-    "rules": [
-      {
-        "id": "P003",
-        "level": "gate"
-      },
-      {
-        "id": "Z026",
-        "level": "gate"
-      },
-      {
-        "id": "A001",
-        "level": "gate"
-      },
-      {
-        "id": "A004",
-        "level": "gate"
-      }
-    ]
-  },
-  "test_roots": [
-    "src/root.zig"
-  ],
-  "test_support": [
-    "src/testing/**"
-  ],
   "test_dependencies": [
     "shakedown",
     "material"
@@ -65,11 +36,5 @@
       ]
     }
   },
-  "extra_checks": [
-    [
-      "zig",
-      "build",
-      "check-timing"
-    ]
-  ]
+  "checks": ["check-timing"]
 }
