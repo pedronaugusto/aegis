@@ -165,7 +165,8 @@ test "A12 checked layout is a pointer, the creator's record and a generation" {
     if (!checked) return;
     const Pointer = scope.Ref(Request, *u32);
     try t.expectEqual(@sizeOf(*u32) + @sizeOf(*const Requests.Slot) + @sizeOf(u64), @sizeOf(Pointer));
-    try t.expectEqual(@as(usize, 16), @sizeOf(Requests.Slot));
+    // The slot is a generation and the next free slot's index.
+    try t.expectEqual(std.mem.alignForward(usize, @sizeOf(u64) + @sizeOf(usize), @alignOf(Requests.Slot)), @sizeOf(Requests.Slot));
 }
 
 const Model = struct {

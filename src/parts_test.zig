@@ -214,7 +214,7 @@ test "parts: generated counts always place every part inside its block, apart an
             n += 1;
             if (p.maybe) |m| {
                 try t.expectEqual(counts.maybe.?, m.len);
-                try t.expectEqual(@as(usize, 0), @intFromPtr(m.ptr) % 8);
+                try t.expectEqual(@as(usize, 0), @intFromPtr(m.ptr) % @alignOf(u64));
                 spans[n] = span(m);
                 n += 1;
             } else try t.expect(counts.maybe == null);

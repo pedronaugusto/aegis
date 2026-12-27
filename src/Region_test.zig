@@ -54,11 +54,13 @@ test "Region on a fixed buffer fails at its end, aligned" {
     var buffer: [64]u8 align(8) = undefined;
     var r = Region.fixed(&buffer);
     defer r.deinit();
+    // A u64 is aligned to 4 bytes on some 32-bit machines; this word is to 8 on every one.
+    const Word = extern struct { value: u64 align(8) };
     const byte = try r.create(u8);
-    const word = try r.create(u64);
+    const word = try r.create(Word);
     try t.expectEqual(@intFromPtr(&buffer) + 8, @intFromPtr(word));
     _ = byte;
-    _ = try r.push(u64, 6);
+    _ = try r.push(Word, 6);
     try t.expectError(error.LimitExceeded, r.create(u8));
     try t.expectEqual(@as(usize, 64), r.capacity().raw());
     r.trim();
