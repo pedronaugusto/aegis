@@ -64,12 +64,12 @@
         {
           "name": "source checks",
           "os": "ubuntu-latest",
-          "work": "536f60a4e00d06d2fa7bc07d1418ad24a80aedcc6fc99b0fa22022d6391c089c"
+          "work": "54b226002282af9b4b381b19cea480aa7ab249bdca088ea12a1b2578e172d219"
         },
         {
           "name": "documented snippets",
           "os": "ubuntu-latest",
-          "work": "c05450c2c932cbe73a6625cf0f2f685f39429e1d855ac3b046407876c03d53f6"
+          "work": "9cd79fab245959facc2d417419cbedb001ec4167826f017885ff835b236b76f1"
         },
         {
           "name": "test (ubuntu-latest, Debug)",
@@ -89,7 +89,7 @@
         {
           "name": "Cross compile",
           "os": "ubuntu-latest",
-          "work": "feced752c0e6336889e63b28db9e4fb2ff04e8d3a54f6561c3cd6ed1eaaecb59"
+          "work": "82f3b25b44db9c9d9ac11254721ccda2bd060e788914604579a2f502eba74e1a"
         },
         {
           "name": "options",
