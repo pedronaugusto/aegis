@@ -20,7 +20,7 @@ fn check(init: std.process.Init, out: *std.Io.Writer) !void {
     var total_mismatches: usize = 0;
     const dir = std.Io.Dir.cwd();
     try dir.createDirPath(init.io, ".zig-cache/abi");
-    const targets = [_][]const u8{ "x86-linux-gnu", "x86_64-linux-gnu", "x86_64-linux-musl", "aarch64-linux-gnu", "x86_64-windows-gnu", "aarch64-windows-gnu", "x86_64-macos", "aarch64-macos", "wasm32-freestanding" };
+    const targets = [_][]const u8{ "x86-linux-musl", "x86_64-linux-gnu", "x86_64-linux-musl", "aarch64-linux-gnu", "x86_64-windows-gnu", "aarch64-windows-gnu", "x86_64-macos", "aarch64-macos", "wasm32-freestanding" };
     const manifest = try dir.readFileAlloc(init.io, "ci/workflow.json", a, .limited(65536));
     const config = try std.json.parseFromSlice(struct { targets: []const []const u8 }, a, manifest, .{ .ignore_unknown_fields = true });
     defer config.deinit();
