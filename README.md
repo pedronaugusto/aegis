@@ -9,7 +9,7 @@ Every module has a release contract the gate holds and an example the build runs
 Requires Zig 0.17.1:
 
 ```sh
-zig fetch --save=aegis git+https://github.com/pedronaugusto/aegis#main
+zig fetch --save=aegis "git+https://github.com/pedronaugusto/aegis#v0.6.0"
 ```
 
 Add the dependency's one module, `aegis`, and import it as `@import("aegis")`; everything below is a namespace of it (`aegis.handle`, `aegis.secret`, `aegis.int`, ...), with the synchronization types and the secret owners at the root (`aegis.Guarded`, `aegis.Atomic`, `aegis.Secret`, ...). Zig compiles only what a program uses, so the namespaces left alone cost nothing. Consumers fetch neither preflight nor shakedown.
