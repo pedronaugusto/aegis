@@ -233,11 +233,29 @@ test "a wait takes the longest timeout and the latest deadline on every target, 
 /// Signals as a wait reads the clock against its deadline: after it last looked for a signal, before it deregisters.
 const DeadlineSignal = struct {
     condition: *a.Condition,
-    const L = shake.Layer(DeadlineSignal, .{ .now = now });
+    /// Before its first park a wait may read the clock as well, and a signal then is one it still sees.
+    parked: bool = false,
+    const L = shake.Layer(DeadlineSignal, .{ .now = now, .futexWait = futex });
     fn now(userdata: ?*anyopaque, clock: Io.Clock) Io.Timestamp {
         const layer = L.of(userdata);
-        layer.state.condition.signal(layer.base);
+        if (layer.state.parked) layer.state.condition.signal(layer.base);
         return .now(layer.base, clock);
+    }
+    fn futex(userdata: ?*anyopaque, word: *const u32, expected: u32, timeout: Io.Timeout) Io.Cancelable!void {
+        const layer = L.of(userdata);
+        defer layer.state.parked = true;
+        return layer.base.vtable.futexWait(layer.base.userdata, word, expected, timeout);
+    }
+};
+
+/// Signals as a wait goes to park: after it registered, before the system has it.
+const ParkSignal = struct {
+    condition: *a.Condition,
+    const L = shake.Layer(ParkSignal, .{ .futexWait = futex });
+    fn futex(userdata: ?*anyopaque, word: *const u32, expected: u32, timeout: Io.Timeout) Io.Cancelable!void {
+        const layer = L.of(userdata);
+        layer.state.condition.signal(layer.base);
+        return layer.base.vtable.futexWait(layer.base.userdata, word, expected, timeout);
     }
 };
 
@@ -275,6 +293,22 @@ const ForwardedSignal = struct {
         try survivor_task.await(io);
         try t.expectEqual(@as(usize, 0), self.changed.aegis_count);
     }
+    fn answer(self: *ForwardedSignal, io: Io) !void {
+        var survivor_task = try io.concurrent(survivor, .{ self, io });
+        try self.started.wait(io);
+        // Registered after the survivor, so the signal reaches this wait first.
+        var held = try self.owner.acquire(io);
+        const passed: Io.Timeout = .{ .deadline = .now(io, .awake) };
+        var layer = ParkSignal.L.init(io, .{ .condition = &self.changed });
+        try held.wait(&self.changed, layer.io(), passed);
+        // It used the signal it was sent: the survivor waits on for one of its own.
+        try t.expectEqual(@as(usize, 1), self.changed.aegis_count);
+        try t.expectEqual(@as(u32, 0), self.changed.aegis_first.?.aegis_notified.load(.monotonic));
+        held.deinit(io);
+        self.changed.signal(io);
+        try survivor_task.await(io);
+        try t.expectEqual(@as(usize, 0), self.changed.aegis_count);
+    }
 };
 test "A6 condition canceled notified waiter forwards the signal to a survivor" {
     for (0..8) |seed| {
@@ -290,6 +324,14 @@ test "A6 condition waiter notified as its deadline passes forwards the signal to
         defer sim.deinit();
         var state: ForwardedSignal = .{};
         try t.expectEqual(shake.Sim.Outcome.finished, sim.run(ForwardedSignal.expire, .{ &state, sim.io() }));
+    }
+}
+test "A6 condition waiter notified before it parks is answered with its deadline passed" {
+    for (0..8) |seed| {
+        const sim = try shake.Sim.init(t.allocator, .{ .executor = .threads, .seed = seed, .yield_per_million = 200000 });
+        defer sim.deinit();
+        var state: ForwardedSignal = .{};
+        try t.expectEqual(shake.Sim.Outcome.finished, sim.run(ForwardedSignal.answer, .{ &state, sim.io() }));
     }
 }
 
