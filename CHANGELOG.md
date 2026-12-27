@@ -8,6 +8,10 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 
 - Requires Zig 0.17.1 (`minimum_zig_version`), and `secret.Choice.audited` is true on 0.17.1 alone: it was true on 0.17.0 too.
 
+### Fixed
+
+- A wait with a timeout or a deadline more than 68 years away no longer stops the program on a 32-bit target: a guard's `wait` and `waitUncancelable` on a `Condition`, `Signal(T).waitTimeout`, `Pulse.waitPastTimeout`, and `Atomic(T).waitTimeout` over `std.Io`.
+
 ## [0.6.0] - 2026-12-25
 
 ### Breaking

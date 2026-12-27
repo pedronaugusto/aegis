@@ -2,6 +2,7 @@
 const Condition = @This();
 const std = @import("std");
 const Io = std.Io;
+const park = @import("park.zig");
 
 /// Private: protects the stack waiter registry, association and count.
 aegis_mutex: Io.Mutex = .init,
@@ -73,7 +74,7 @@ pub fn waitMutex(self: *Condition, io: Io, owner_mutex: *Io.Mutex, timeout: Io.T
     while (true) {
         // A pending cancellation wins over a signal even before the first park.
         try io.checkCancel();
-        try io.futexWaitTimeout(u32, &waiter.aegis_notified.raw, 0, deadline);
+        try io.futexWaitTimeout(u32, &waiter.aegis_notified.raw, 0, park.once(io, deadline));
         // Some host Io backends return normally when signal races cancellation.
         // Accept the wake only after checking pending cancellation; forwarding in
         // deregistration preserves the signal for an eligible surviving waiter.
@@ -87,7 +88,7 @@ pub fn waitMutex(self: *Condition, io: Io, owner_mutex: *Io.Mutex, timeout: Io.T
             .deadline => |d| if (d.untilNow(io).raw.nanoseconds >= 0) return error.Timeout,
             .duration => unreachable,
         }
-        // Spurious wakes keep the original absolute deadline.
+        // Spurious wakes, and a park shorter than the deadline, keep the original absolute deadline.
     }
 }
 fn notifyOne(self: *Condition, io: Io) void {

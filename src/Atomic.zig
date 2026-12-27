@@ -3,6 +3,7 @@
 //! whole (`*T`, `?*T`).
 const std = @import("std");
 const Order = std.lang.AtomicOrder;
+const park = @import("park.zig");
 
 /// Whether `T` is a single-item pointer or an optional one: a cell that holds an address.
 fn pointer(comptime T: type) bool {
@@ -148,10 +149,13 @@ pub fn Atomic(comptime T: type) type {
             comptime word();
             return futex.futexWait(Repr, &self.aegis_cell.raw, raw(expected));
         }
-        /// As `wait`, giving up at `timeout`, as `futex`'s `futexWaitTimeout` does.
+        /// As `wait`, giving up at `timeout`, as `futex`'s `futexWaitTimeout` does. Over `std.Io` on a 32-bit
+        /// target one call waits at most 68 years, all that a wait there can be given: a return before
+        /// `timeout` is a spurious one, as any other.
         pub inline fn waitTimeout(self: *const Self, futex: anytype, expected: T, timeout: TimeoutOf(@TypeOf(futex))) FutexResult(@TypeOf(futex), "futexWaitTimeout") {
             comptime word();
-            return futex.futexWaitTimeout(Repr, &self.aegis_cell.raw, raw(expected), timeout);
+            const one = if (comptime @TypeOf(futex) == std.Io) park.once(futex, timeout) else timeout;
+            return futex.futexWaitTimeout(Repr, &self.aegis_cell.raw, raw(expected), one);
         }
         /// As `wait`, never canceled, as `futex`'s `futexWaitUncancelable` is.
         pub inline fn waitUncancelable(self: *const Self, futex: anytype, expected: T) FutexResult(@TypeOf(futex), "futexWaitUncancelable") {

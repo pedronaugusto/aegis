@@ -17,6 +17,7 @@ test {
     _ = @import("SpinRwGuarded.zig");
     _ = @import("secret.zig");
     _ = @import("sync.zig");
+    _ = @import("park.zig");
     _ = @import("Signal.zig");
     _ = @import("Pulse.zig");
     _ = @import("testing/pulse_test.zig");

@@ -187,6 +187,49 @@ test "A6 condition accepts pending cancellation after a normally returned signal
     try t.expect(owner.tryAcquire() == null);
 }
 
+/// Ends a wait's first park with no wake, and wakes it as it parks again, which the system then takes with its timeout.
+const LongPark = struct {
+    changed: a.Condition = .init(),
+    signal: a.Signal(void) = .init(),
+    pulse: a.Pulse = .init(),
+    parks: u32 = 0,
+    const L = shake.Layer(LongPark, .{ .futexWait = futex });
+    fn futex(userdata: ?*anyopaque, word: *const u32, expected: u32, timeout: Io.Timeout) Io.Cancelable!void {
+        const layer = L.of(userdata);
+        layer.state.parks += 1;
+        if (layer.state.parks == 1) return;
+        layer.state.changed.signal(layer.base);
+        _ = layer.state.signal.set(layer.base, {});
+        layer.state.pulse.bump(layer.base);
+        return layer.base.vtable.futexWait(layer.base.userdata, word, expected, timeout);
+    }
+};
+test "a wait takes the longest timeout and the latest deadline on every target, and parks again when a park ends before them" {
+    for ([_]Io.Timeout{
+        a.units.clampTimeout(.{ .duration = .{ .raw = .max, .clock = .awake } }),
+        .{ .deadline = .{ .raw = .fromNanoseconds(std.math.maxInt(i96)), .clock = .awake } },
+    }) |timeout| {
+        {
+            var layer = LongPark.L.init(t.io, .{});
+            var owner = a.BlockingGuarded(u32).init(3);
+            var held = try owner.acquire(layer.io());
+            defer held.deinit(layer.io());
+            try held.wait(&layer.state.changed, layer.io(), timeout);
+            try t.expectEqual(@as(u32, 2), layer.state.parks);
+        }
+        {
+            var layer = LongPark.L.init(t.io, .{});
+            _ = try layer.state.signal.waitTimeout(layer.io(), timeout);
+            try t.expectEqual(@as(u32, 2), layer.state.parks);
+        }
+        {
+            var layer = LongPark.L.init(t.io, .{});
+            _ = try layer.state.pulse.waitPastTimeout(layer.io(), layer.state.pulse.current(), timeout);
+            try t.expectEqual(@as(u32, 2), layer.state.parks);
+        }
+    }
+}
+
 /// Signals as a wait reads the clock against its deadline: after it last looked for a signal, before it deregisters.
 const DeadlineSignal = struct {
     condition: *a.Condition,
