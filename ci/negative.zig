@@ -427,7 +427,7 @@ pub fn main(init: std.process.Init) !void {
         defer init.gpa.free(result.stdout);
         defer init.gpa.free(result.stderr);
         if (result.term != .exited or result.term.exited == 0 or std.mem.find(u8, result.stderr, case.message) == null) {
-            var out = std.Io.File.stderr().writer(init.io, &.{});
+            var out = std.Io.File.stderr().writerStreaming(init.io, &.{});
             try out.interface.print("negative {s}: expected {s}\n{s}", .{ case.name, case.message, result.stderr });
             try out.interface.flush();
             return error.NegativeCaseNotDiagnosed;

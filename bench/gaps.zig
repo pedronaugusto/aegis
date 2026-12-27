@@ -81,7 +81,7 @@ pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     const smoke = args.len > 1 and std.mem.eql(u8, args[1], "--smoke");
     var buffer: [4096]u8 = undefined;
-    var out = std.Io.File.stdout().writer(init.io, &buffer);
+    var out = std.Io.File.stdout().writerStreaming(init.io, &buffer);
     const writer = &out.interface;
     inline for (names) |name| {
         const rounds: usize = if (comptime std.mem.endsWith(u8, name, "_4")) iterations / 10 else iterations;

@@ -41,14 +41,14 @@ pub fn main(init: std.process.Init) !void {
             defer init.gpa.free(result.stdout);
             defer init.gpa.free(result.stderr);
             if (result.term != .exited or result.term.exited == 0 or std.mem.find(u8, result.stderr, case[1]) == null) {
-                var out = std.Io.File.stderr().writer(init.io, &.{});
+                var out = std.Io.File.stderr().writerStreaming(init.io, &.{});
                 try out.interface.print("handles and input negative {d} {s}: expected {s}\n{s}", .{ i, mode, case[1], result.stderr });
                 try out.interface.flush();
                 return error.SafetyContractNotDiagnosed;
             }
         }
     }
-    var out = std.Io.File.stdout().writer(init.io, &.{});
+    var out = std.Io.File.stdout().writerStreaming(init.io, &.{});
     try out.interface.writeAll("handles and input: 48 intended-reason compiler rejections passed\n");
     try out.interface.flush();
 }

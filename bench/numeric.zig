@@ -16,7 +16,7 @@ pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     const smoke = args.len > 1 and std.mem.eql(u8, args[1], "--smoke");
     var buffer: [4096]u8 = undefined;
-    var out = std.Io.File.stdout().writer(init.io, &buffer);
+    var out = std.Io.File.stdout().writerStreaming(init.io, &buffer);
     const writer = &out.interface;
     if (!smoke) try writer.print("numeric, paired ns/op baseline/wrapper; samples={d} iterations={d}; callbacks align=64; ABBA/BAAB blocks; median averages both central values\n", .{ samples, iterations });
     inline for (cases.names) |name| {

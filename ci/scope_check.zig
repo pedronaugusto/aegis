@@ -11,7 +11,7 @@ pub fn main(init: std.process.Init) !void {
     if (args.len != 2) return error.ZigExecutableRequired;
     const run: Run = .{ .gpa = init.gpa, .arena = arena, .io = init.io, .environ = init.environ_map, .zig = args[1] };
     try rejections(run);
-    var out = std.Io.File.stdout().writer(init.io, &.{});
+    var out = std.Io.File.stdout().writerStreaming(init.io, &.{});
     try out.interface.writeAll("scope: 8 compiler rejections passed\n");
     try out.interface.flush();
 }

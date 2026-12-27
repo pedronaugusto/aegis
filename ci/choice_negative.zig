@@ -61,7 +61,7 @@ pub fn main(init: std.process.Init) !void {
         defer init.gpa.free(result.stderr);
         if (build.message) |message| try rejected(init, build, result, message) else try accepted(init, build, result);
     }
-    var out = std.Io.File.stdout().writer(init.io, &.{});
+    var out = std.Io.File.stdout().writerStreaming(init.io, &.{});
     try out.interface.writeAll("choices: compiler contracts passed (rejections, unaudited builds compile, listed builds audited)\n");
     try out.interface.flush();
 }
@@ -89,7 +89,7 @@ const Build = struct {
 };
 fn rejected(init: std.process.Init, build: Build, result: std.process.RunResult, message: []const u8) !void {
     if (result.term != .exited or result.term.exited == 0 or std.mem.find(u8, result.stderr, message) == null) {
-        var err = std.Io.File.stderr().writer(init.io, &.{});
+        var err = std.Io.File.stderr().writerStreaming(init.io, &.{});
         try err.interface.print("{s} {s} {s} {s} exit={any} expected={s}\n", .{ build.path, build.target, build.cpu, build.mode, result.term, message });
         try err.interface.writeAll(result.stderr);
         try err.interface.flush();
@@ -98,7 +98,7 @@ fn rejected(init: std.process.Init, build: Build, result: std.process.RunResult,
 }
 fn accepted(init: std.process.Init, build: Build, result: std.process.RunResult) !void {
     if (result.term != .exited or result.term.exited != 0) {
-        var err = std.Io.File.stderr().writer(init.io, &.{});
+        var err = std.Io.File.stderr().writerStreaming(init.io, &.{});
         try err.interface.print("{s} {s} {s} {s}: expected to compile\n", .{ build.target, build.cpu, build.mode, build.backend });
         try err.interface.writeAll(result.stderr);
         try err.interface.flush();

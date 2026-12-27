@@ -113,7 +113,7 @@ pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     const smoke = args.len > 1 and std.mem.eql(u8, args[1], "--smoke");
     var storage: [4096]u8 = undefined;
-    var out = std.Io.File.stdout().writer(init.io, &storage);
+    var out = std.Io.File.stdout().writerStreaming(init.io, &storage);
     if (!smoke) try out.interface.writeAll("workload,baseline_ns,wrapper_ns,baseline_best,wrapper_best,baseline_p95,wrapper_p95,baseline_p99,wrapper_p99,ratio95_low,ratio95_high,baseline_min,baseline_max,wrapper_min,wrapper_max\n");
     inline for (names) |name| {
         if (smoke) {

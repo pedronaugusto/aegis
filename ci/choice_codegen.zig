@@ -61,13 +61,13 @@ pub fn main(init: std.process.Init) !void {
         const target = build.target;
         const mode = build.mode;
         const stderr = build.outcome catch |err| {
-            var failure = std.Io.File.stderr().writer(io, &.{});
+            var failure = std.Io.File.stderr().writerStreaming(io, &.{});
             try failure.interface.print("{s} {s} {s} {s}: the compile did not run: {t}\n", .{ target, build.cpu, mode, build.mitigation, err });
             try failure.interface.flush();
             return err;
         };
         if (stderr.len != 0) {
-            var err = std.Io.File.stderr().writer(io, &.{});
+            var err = std.Io.File.stderr().writerStreaming(io, &.{});
             try err.interface.writeAll(stderr);
             return error.CallerCompilationFailed;
         }
@@ -93,14 +93,14 @@ pub fn main(init: std.process.Init) !void {
             const bi = try instructions(scratch, assembly, ba, target);
             const wi = try instructions(scratch, assembly, wa, target);
             if (!std.mem.eql(u8, mode, "Debug") and !std.mem.eql(u8, bi, wi)) {
-                var err = std.Io.File.stderr().writer(io, &.{});
+                var err = std.Io.File.stderr().writerStreaming(io, &.{});
                 try err.interface.print("{s} {s} {s} {s} {s}: caller instruction mismatch\n", .{ target, build.cpu, mode, build.mitigation, name });
                 return error.CallerCostMismatch;
             }
             // Retain the exact enclosing bodies; semantic taint review is a separate gate.
             const wb = try function(scratch, ir, try alias(a, ir, wn));
             audit(scratch, wb) catch |err| {
-                var failure = std.Io.File.stderr().writer(io, &.{});
+                var failure = std.Io.File.stderr().writerStreaming(io, &.{});
                 try failure.interface.print("{s} {s} {s} {s} {s}: caller audit {s}\n", .{ target, build.cpu, mode, build.mitigation, name, @errorName(err) });
                 try failure.interface.flush();
                 return err;
@@ -110,7 +110,7 @@ pub fn main(init: std.process.Init) !void {
         checked += 1;
     }
     try dir.writeFile(io, .{ .sub_path = try a.print("{s}/parity.txt", .{args[2]}), .data = report.written() });
-    var out = std.Io.File.stdout().writer(io, &.{});
+    var out = std.Io.File.stdout().writerStreaming(io, &.{});
     try out.interface.print("choices: {d} profiles, {d} builds checked\n", .{ profiles.all.len, checked });
 }
 
@@ -345,7 +345,7 @@ fn audit(a: std.mem.Allocator, body: []const u8) !void {
             if ((branch or selected) and n > 2) break;
             if (indexed and n < 4) continue;
             if (secret.contains(word)) {
-                var err = std.Io.File.stderr().writer(std.Io.Threaded.global_single_threaded.io(), &.{});
+                var err = std.Io.File.stderr().writerStreaming(std.Io.Threaded.global_single_threaded.io(), &.{});
                 try err.interface.print("secret reached control/address: {s}\n", .{line});
                 try err.interface.flush();
                 return error.SecretDependentControlOrAddress;

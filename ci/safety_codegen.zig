@@ -36,14 +36,14 @@ pub fn main(init: std.process.Init) !void {
             defer init.gpa.free(result.stdout);
             defer init.gpa.free(result.stderr);
             if (result.term != .exited or result.term.exited != 0) {
-                var out = std.Io.File.stderr().writer(init.io, &.{});
+                var out = std.Io.File.stderr().writerStreaming(init.io, &.{});
                 try out.interface.writeAll(result.stderr);
                 return error.SafetyProfileCompilationFailed;
             }
             if (paired(target, mode)) try compare(init, target, mode, stem, args[2]);
         }
     }
-    var out = std.Io.File.stdout().writer(init.io, &.{});
+    var out = std.Io.File.stdout().writerStreaming(init.io, &.{});
     try out.interface.writeAll("handles and input: 40 builds compiled; 32 Fast/Small layout/instruction pairs equal\n");
     try out.interface.flush();
 }
@@ -69,7 +69,7 @@ fn compare(init: std.process.Init, target: []const u8, mode: []const u8, stem: [
         const ba = try emitted.assemblyAlias(arena, assembly, base);
         const wa = try emitted.assemblyAlias(arena, assembly, wrap);
         if (bs != ws or (!std.mem.eql(u8, ba, wa) and !std.mem.eql(u8, try emitted.instructions(arena, assembly, ba, target), try emitted.instructions(arena, assembly, wa, target)))) {
-            var out = std.Io.File.stderr().writer(init.io, &.{});
+            var out = std.Io.File.stderr().writerStreaming(init.io, &.{});
             try out.interface.print("{s} {s} {s}: {d}/{d} bytes or instructions differ\n", .{ target, mode, name, bs, ws });
             try out.interface.flush();
             return error.SafetyAbstractionMismatch;

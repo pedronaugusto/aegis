@@ -30,7 +30,7 @@ pub fn main(init: std.process.Init) !void {
     // before any workload or clock read. Timings are manual.
     if (smoke) return;
     var buffer: [4096]u8 = undefined;
-    var out = std.Io.File.stdout().writer(init.io, &buffer);
+    var out = std.Io.File.stdout().writerStreaming(init.io, &buffer);
     const w = &out.interface;
     if (!smoke) try w.print("choices, Zig {s} LLVM {s}/{s}; baseline CPU; ns/caller, 16 paired ABBA/BAAB blocks x10000; randomized class order/values; diagnostics are not a proof; hardware-counter export is separate\n", .{ builtin.zig_version_string, @tagName(builtin.target.cpu.arch), builtin.target.cpu.model.name });
     var rng_inputs = std.Random.DefaultPrng.init(0xa51);

@@ -15,7 +15,7 @@ pub fn run(comptime names: []const []const u8, comptime measure: anytype, init: 
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     const smoke = args.len > 1 and std.mem.eql(u8, args[1], "--smoke");
     var buffer: [4096]u8 = undefined;
-    var out = Io.File.stdout().writer(init.io, &buffer);
+    var out = Io.File.stdout().writerStreaming(init.io, &buffer);
     inline for (names) |name| {
         if (smoke) {
             _ = try measure(false, name, init.io, 2);

@@ -10,7 +10,7 @@ pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     const smoke = args.len > 1 and std.mem.eql(u8, args[1], "--smoke");
     var buffer: [4096]u8 = undefined;
-    var out = std.Io.File.stdout().writer(init.io, &buffer);
+    var out = std.Io.File.stdout().writerStreaming(init.io, &buffer);
     const writer = &out.interface;
     inline for (.{ "secret32", "transfer32", "secret48", "transfer48", "material", "transferMaterial", "budget", "job", "contention2", "contention8" }) |name| {
         if (smoke) {

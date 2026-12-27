@@ -43,7 +43,7 @@ pub fn main(init: std.process.Init) !void {
             defer init.gpa.free(result.stdout);
             defer init.gpa.free(result.stderr);
             if (result.term != .exited or result.term.exited != 0) {
-                var writer = std.Io.File.stderr().writer(init.io, &.{});
+                var writer = std.Io.File.stderr().writerStreaming(init.io, &.{});
                 try writer.interface.writeAll(result.stderr);
                 return error.CodegenCompilationFailed;
             }
@@ -52,7 +52,7 @@ pub fn main(init: std.process.Init) !void {
             const object = try dir.readFileAlloc(init.io, try a.print("{s}.o", .{stem}), a, .limited(32 * 1024 * 1024));
             // Outside a test every fault point is its inert answer: the driver slot is never referenced, so no build holds it.
             if (std.mem.find(u8, ir, "points_driver_slot") != null) {
-                var failure = std.Io.File.stderr().writer(init.io, &.{});
+                var failure = std.Io.File.stderr().writerStreaming(init.io, &.{});
                 try failure.interface.print("{s} {s}: the fault point driver slot is in a build outside a test\n", .{ target, mode });
                 return error.FaultPointLeft;
             }
@@ -66,7 +66,7 @@ pub fn main(init: std.process.Init) !void {
                 // A `_switch` row compares against the idiomatic nested switch: the table may be smaller, never larger.
                 const idiom = std.mem.endsWith(u8, name, "_switch");
                 if (if (idiom) wrapper_bytes > baseline_bytes else baseline_bytes != wrapper_bytes) {
-                    var failure = std.Io.File.stderr().writer(init.io, &.{});
+                    var failure = std.Io.File.stderr().writerStreaming(init.io, &.{});
                     try failure.interface.print("{s} {s} {s}: code size {d}/{d}\n", .{ target, mode, name, baseline_bytes, wrapper_bytes });
                     return error.AbstractionCodeSizeMismatch;
                 }
@@ -80,7 +80,7 @@ pub fn main(init: std.process.Init) !void {
                 if (!idiom and !std.mem.eql(u8, emitted_base, emitted_wrap)) {
                     const other = try instructions(a, assembly, emitted_wrap, target);
                     if (!std.mem.eql(u8, emitted, other)) {
-                        var failure = std.Io.File.stderr().writer(init.io, &.{});
+                        var failure = std.Io.File.stderr().writerStreaming(init.io, &.{});
                         try failure.interface.print("{s} {s} {s}: instruction mismatch\n", .{ target, mode, name });
                         return error.AbstractionInstructionMismatch;
                     }
