@@ -67,17 +67,21 @@ pub fn DenseSlotMap(comptime T: type, comptime Tag: type) type {
             return key;
         }
         pub fn InsertInPlaceError(comptime init_fn: anytype) type {
-            return slot_pool.InPlaceError(InsertError, init_fn);
+            return slot_pool.InPlaceError(Region.Error, init_fn);
         }
         /// A value built in its place by `init_fn(context, key, &value)`, which returns void or an error
         /// union of void: for a value that keeps its own key. On its error the place is erased, without a
-        /// cleanup, and the key stays dead for good. `init_fn` must not change the map, which stops the
-        /// program in every build: the place it builds in is the map's next.
+        /// cleanup, and the key stays dead for good. The key is live from the start and names the unfinished
+        /// value until `init_fn` returns. `init_fn` must not change the map, whose next place it builds in: one
+        /// that leaves it longer or shorter stops the program in every build.
         pub fn insertInPlace(self: *Self, context: anytype, comptime init_fn: anytype) InsertInPlaceError(init_fn)!Key {
             try self.makeRoom();
             const place = self.aegis_used;
             var position = place;
-            const key = try self.aegis_primary.insert(&position);
+            const key = self.aegis_primary.insert(&position) catch |err| switch (err) {
+                error.AliasedStorage => assert.never("the position is a local"),
+                else => |refused| return refused,
+            };
             const value = &self.aegis_values[place];
             const made = init_fn(context, key, value);
             assert.invariant(self.aegis_used == place, "a value's init_fn changed the map it is built in");

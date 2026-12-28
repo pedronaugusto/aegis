@@ -225,6 +225,7 @@ test "a dense map builds in place too, and a failed maker leaves its order and k
     };
     var map = try made(Dense);
     defer map.deinit(ignore);
+    comptime std.debug.assert(Dense.InsertInPlaceError(Maker.build) == Region.Error);
     const first = try map.insertInPlace(@as(u32, 5), Maker.build);
     var seen: Dense.Key = undefined;
     try t.expectError(error.Late, map.insertInPlace(&seen, Maker.fail));
