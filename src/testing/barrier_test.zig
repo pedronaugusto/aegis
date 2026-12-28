@@ -43,6 +43,16 @@ const State = struct {
         return self.barrier.wait(io);
     }
 
+    /// Twice as many tasks as parties: whoever comes makes the two rounds up, and every task goes on.
+    fn crowd(self: *State, io: Io) !void {
+        self.barrier = .init(.literal(2));
+        var others: [3]Io.Future(Io.Cancelable!bool) = undefined;
+        for (&others) |*other| other.* = try io.concurrent(waitOnce, .{ self, io });
+        var rounds: u32 = @intFromBool(try self.barrier.wait(io));
+        for (&others) |*other| rounds += @intFromBool(try other.await(io));
+        try t.expectEqual(@as(u32, 2), rounds);
+    }
+
     /// A task canceled while the round is open leaves it as it was: the parties still have to come, all of them.
     fn cancel(self: *State, io: Io) !void {
         var leaving = try io.concurrent(waitOnce, .{ self, io });
@@ -76,7 +86,7 @@ const State = struct {
     }
 };
 
-const scenarios = .{ State.once, State.twice, State.cancel, State.cancelAfter, State.timeout };
+const scenarios = .{ State.once, State.twice, State.crowd, State.cancel, State.cancelAfter, State.timeout };
 
 test "barrier: every round waits for all and names one, and a cancel or a timeout leaves no arrival, under seeded yields and spurious wakes" {
     for (0..8) |seed| {

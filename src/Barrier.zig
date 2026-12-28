@@ -2,6 +2,8 @@
 const std = @import("std");
 const Io = std.Io;
 const Atomic = @import("Atomic.zig").Atomic;
+const Guarded = @import("Guarded.zig").Guarded;
+const Pulse = @import("Pulse.zig").Pulse;
 const int = @import("int.zig");
 
 /// A point a fixed number of tasks reach together: each arrives and waits, and the last to arrive lets the
@@ -10,21 +12,63 @@ const int = @import("int.zig");
 /// was written before arriving is seen by every task after its wait.
 ///
 /// A round leaves nothing to reset: the tasks may meet again at once, and one that is slow to wake from a round
-/// is not caught in the next. The whole state is one 32-bit word that counts arrivals, `parties` to a round.
+/// is not caught in the next. There may be more tasks than parties; rounds are then made up by whoever comes.
 ///
-/// Meant for as many tasks as there are parties. With more, rounds are made up by whoever comes, and a waiter
-/// that slept while the word came round to the number it saw, at least 255 rounds, would sleep on; tasks no
-/// more than the parties cannot do that, since each round needs them all. It is stated, not handled.
+/// A waiter keeps the number of its round, of 2^40, and sleeps on a `Pulse` that moves once a round. The one
+/// thing it can miss is what a `Pulse` states: exactly 2^32 rounds passing between two of its own instructions,
+/// the read of the pulse and the sleep on it, and only with more tasks than parties.
+///
+/// Arriving and leaving are one atomic exchange of 64 bits. Where the target is narrower than that, the exchange
+/// is a compare and a store under a spin lock.
 ///
 /// Ownership: the Barrier belongs to whoever made it, which keeps it in place (never moved or copied once
 /// another task can reach it) and alive until every wait has returned.
 pub const Barrier = struct {
-    /// Private: arrivals so far, back to zero at the greatest multiple of the parties it holds.
-    aegis_arrivals: Atomic(Arrivals) = .init(@fromBackingInt(0)),
+    /// Private: the open round's number and how many have arrived in it, exchanged as one.
+    aegis_arrivals: Cell = .init(.of(0, 0)),
+    /// Private: moves once for every round completed; what the waiters sleep on.
+    aegis_passed: Pulse = .init(),
     /// Private: the arrivals a round takes.
     aegis_parties: Parties,
 
-    const Arrivals = enum(u32) { _ };
+    const Cell = if (@bitSizeOf(usize) >= 64) Atomic(Arrivals) else Locked;
+    const Round = u40;
+
+    /// The low 24 bits are the arrivals in the open round, always fewer than the parties; above them its number.
+    const Arrivals = enum(u64) {
+        _,
+        fn of(number: Round, arrived: u24) Arrivals {
+            return @fromBackingInt((@as(u64, number) << 24) | arrived);
+        }
+        fn round(self: Arrivals) Round {
+            return @intCast(@backingInt(self) >> 24); // safe: 40 of the 64 bits are left
+        }
+        fn count(self: Arrivals) u24 {
+            return @truncate(@backingInt(self)); // safe: the count is the low 24 bits
+        }
+    };
+
+    /// The cell of a target with no 64-bit atomics: the operations of the atomic one this file uses, each a lock's
+    /// short section, whose acquire and release are at least the orders asked for.
+    const Locked = struct {
+        aegis_held: Guarded(Arrivals),
+        fn init(value: Arrivals) Locked {
+            return .{ .aegis_held = .init(value) };
+        }
+        fn load(self: *Locked, _: std.lang.AtomicOrder) Arrivals {
+            var held = self.aegis_held.acquire();
+            defer held.deinit();
+            return held.value().*;
+        }
+        fn cmpxchgWeak(self: *Locked, expected: Arrivals, new: Arrivals, _: std.lang.AtomicOrder, _: std.lang.AtomicOrder) ?Arrivals {
+            var held = self.aegis_held.acquire();
+            defer held.deinit();
+            const found = held.value().*;
+            if (found != expected) return found;
+            held.value().* = new;
+            return null;
+        }
+    };
 
     /// How many tasks meet: one to 2^24, so a barrier of none does not compile. `.literal(4)` where the number is
     /// written, `Parties.init(n)` where it is known only at run time.
@@ -42,12 +86,12 @@ pub const Barrier = struct {
     /// the arrival back, so the round then wants another in its place. Where the round was complete before the
     /// arrival could be taken back the wait has succeeded, and the cancel comes at the next cancellation point.
     pub fn wait(self: *Barrier, io: Io) Io.Cancelable!bool {
-        const seen = self.arrive(io) orelse return true;
-        const round = self.roundOf(seen);
+        const round = self.arrive(io) orelse return true;
         while (true) {
-            const now = self.aegis_arrivals.load(.acquire);
-            if (self.roundOf(now) != round) return false;
-            self.aegis_arrivals.wait(io, now) catch |err| {
+            // The pulse is read before the round, so a round completed after this read moves it past `seen`.
+            const seen = self.aegis_passed.current();
+            if (self.over(round)) return false;
+            _ = self.aegis_passed.waitPast(io, seen) catch |err| {
                 if (self.withdraw(round)) return err;
                 io.recancel();
                 return false;
@@ -57,12 +101,11 @@ pub const Barrier = struct {
 
     /// As `wait`, never canceled.
     pub fn waitUncancelable(self: *Barrier, io: Io) bool {
-        const seen = self.arrive(io) orelse return true;
-        const round = self.roundOf(seen);
+        const round = self.arrive(io) orelse return true;
         while (true) {
-            const now = self.aegis_arrivals.load(.acquire);
-            if (self.roundOf(now) != round) return false;
-            self.aegis_arrivals.waitUncancelable(io, now);
+            const seen = self.aegis_passed.current();
+            if (self.over(round)) return false;
+            _ = self.aegis_passed.waitPastUncancelable(io, seen);
         }
     }
 
@@ -70,53 +113,53 @@ pub const Barrier = struct {
     /// `Canceled` does; a round complete by then is a success. A spurious wakeup before that waits again.
     pub fn waitTimeout(self: *Barrier, io: Io, timeout: Io.Timeout) WaitTimeoutError!bool {
         const deadline = timeout.toDeadline(io);
-        const seen = self.arrive(io) orelse return true;
-        const round = self.roundOf(seen);
+        const round = self.arrive(io) orelse return true;
         while (true) {
-            const now = self.aegis_arrivals.load(.acquire);
-            if (self.roundOf(now) != round) return false;
-            if (deadline.toDurationFromNow(io)) |left| if (left.raw.nanoseconds <= 0) {
-                return if (self.withdraw(round)) error.Timeout else false;
-            };
-            self.aegis_arrivals.waitTimeout(io, now, deadline) catch |err| {
+            const seen = self.aegis_passed.current();
+            if (self.over(round)) return false;
+            _ = self.aegis_passed.waitPastTimeout(io, seen, deadline) catch |err| {
                 if (self.withdraw(round)) return err;
-                io.recancel();
+                switch (err) {
+                    error.Canceled => io.recancel(),
+                    error.Timeout => {},
+                }
                 return false;
             };
         }
     }
 
-    /// Counts one arrival: the word it left, or null when that completed the round and woke the others.
-    fn arrive(self: *Barrier, io: Io) ?Arrivals {
+    /// Counts one arrival: the round it is in, or null when it completed that round and woke the others.
+    fn arrive(self: *Barrier, io: Io) ?Round {
         const parties = self.aegis_parties.widen(u32);
         var seen = self.aegis_arrivals.load(.monotonic);
         while (true) {
-            // Never past the word: a completed round leaves zero unless a whole one more fits above it.
-            const count = @backingInt(seen) + 1;
-            const completes = count % parties == 0;
-            const next: Arrivals = @fromBackingInt(if (completes and std.math.maxInt(u32) - count < parties) 0 else count);
+            const round = seen.round();
+            const count = @as(u32, seen.count()) + 1;
+            const completes = count == parties;
+            // safe: a count that does not complete the round is below 2^24, the most parties there are
+            const next: Arrivals = if (completes) .of(round +% 1, 0) else .of(round, @intCast(count));
             // Release what this task wrote to the others, acquire what those before it wrote.
             seen = self.aegis_arrivals.cmpxchgWeak(seen, next, .acq_rel, .monotonic) orelse {
-                if (!completes) return next;
-                self.aegis_arrivals.wake(io, std.math.maxInt(u32));
+                if (!completes) return round;
+                self.aegis_passed.bump(io);
                 return null;
             };
         }
     }
 
-    /// Takes one arrival back while `round` is still open; false when it was completed first.
-    fn withdraw(self: *Barrier, round: u32) bool {
-        var seen = self.aegis_arrivals.load(.acquire);
-        while (self.roundOf(seen) == round) {
-            // The round is open and holds this task's arrival, so the count is above the round's first.
-            const less: Arrivals = @fromBackingInt(@backingInt(seen) - 1);
-            seen = self.aegis_arrivals.cmpxchgWeak(seen, less, .monotonic, .acquire) orelse return true;
-        }
-        return false;
+    /// Whether `round` was completed; acquires what its tasks wrote before they arrived.
+    fn over(self: *Barrier, round: Round) bool {
+        return self.aegis_arrivals.load(.acquire).round() != round;
     }
 
-    fn roundOf(self: *const Barrier, arrivals: Arrivals) u32 {
-        return @backingInt(arrivals) / self.aegis_parties.widen(u32);
+    /// Takes one arrival back while `round` is still open; false when it was completed first.
+    fn withdraw(self: *Barrier, round: Round) bool {
+        var seen = self.aegis_arrivals.load(.acquire);
+        while (seen.round() == round) {
+            // The round is open and holds this task's arrival, so the count is above zero.
+            seen = self.aegis_arrivals.cmpxchgWeak(seen, .of(round, seen.count() - 1), .monotonic, .acquire) orelse return true;
+        }
+        return false;
     }
 };
 
@@ -137,26 +180,36 @@ test "a wait no one joins times out and takes its arrival back" {
     const brief: Io.Timeout = .{ .duration = .{ .raw = .fromMilliseconds(1), .clock = .awake } };
     for (0..3) |_| {
         try t.expectError(error.Timeout, barrier.waitTimeout(t.io, brief));
-        try t.expectEqual(@as(u32, 0), @backingInt(barrier.aegis_arrivals.load(.acquire)));
+        try t.expectEqual(Barrier.Arrivals.of(0, 0), barrier.aegis_arrivals.load(.acquire));
     }
 }
 
-test "the count goes back to zero at the last whole round the word holds" {
-    // 2^32 - 1 is 1431655765 threes, so the last round that has another above it ends at 2^32 - 4.
-    var barrier: Barrier = .init(.literal(3));
-    const last = std.math.maxInt(u32) - 3;
-    barrier.aegis_arrivals = .init(@fromBackingInt(last - 1));
+test "a waiter finds its round over however many rounds have passed, and the number after the last is zero" {
+    // The most parties there can be: the arrivals fill the low bits and never reach the number.
+    const most = 1 << 24;
+    var wide: Barrier = .init(.literal(most));
+    wide.aegis_arrivals = .init(.of(0, most - 2));
+    const mine = wide.arrive(t.io).?;
+    try t.expect(!wide.over(mine));
+    for (1..1000) |passed| {
+        try t.expect(wide.arrive(t.io) == null);
+        try t.expectEqual(Barrier.Arrivals.of(@intCast(passed), 0), wide.aegis_arrivals.load(.acquire));
+        try t.expect(wide.over(mine) and !wide.withdraw(mine));
+        wide.aegis_arrivals = .init(.of(@intCast(passed), most - 1));
+    }
+
+    var barrier: Barrier = .init(.literal(2));
+    barrier.aegis_arrivals = .init(.of(std.math.maxInt(Barrier.Round), 0));
+    const last = barrier.arrive(t.io).?;
     try t.expect(barrier.arrive(t.io) == null);
-    try t.expectEqual(@as(u32, last), @backingInt(barrier.aegis_arrivals.load(.acquire)));
-    const open = barrier.arrive(t.io).?;
-    _ = barrier.arrive(t.io).?;
-    try t.expect(barrier.arrive(t.io) == null);
-    try t.expectEqual(@as(u32, 0), @backingInt(barrier.aegis_arrivals.load(.acquire)));
-    // An arrival counted in that last round finds it over.
-    try t.expect(!barrier.withdraw(barrier.roundOf(open)));
-    // The most parties there can be: 2^24 of them leave 255 rounds, for a 256th would end past the word.
-    var wide: Barrier = .init(.literal(1 << 24));
-    wide.aegis_arrivals = .init(@fromBackingInt((255 << 24) - 1));
-    try t.expect(wide.arrive(t.io) == null);
-    try t.expectEqual(@as(u32, 0), @backingInt(wide.aegis_arrivals.load(.acquire)));
+    try t.expectEqual(Barrier.Arrivals.of(0, 0), barrier.aegis_arrivals.load(.acquire));
+    try t.expect(!barrier.withdraw(last));
+}
+
+test "the cell of a narrow target exchanges as the atomic one does" {
+    var cell: Barrier.Locked = .init(.of(3, 1));
+    try t.expectEqual(Barrier.Arrivals.of(3, 1), cell.cmpxchgWeak(.of(3, 0), .of(9, 9), .acq_rel, .monotonic).?);
+    try t.expectEqual(Barrier.Arrivals.of(3, 1), cell.load(.acquire));
+    try t.expect(cell.cmpxchgWeak(.of(3, 1), .of(4, 0), .acq_rel, .monotonic) == null);
+    try t.expectEqual(Barrier.Arrivals.of(4, 0), cell.load(.acquire));
 }
