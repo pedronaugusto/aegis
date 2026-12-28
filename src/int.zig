@@ -194,6 +194,84 @@ pub fn Saturating(comptime Repr: type) type {
     };
 }
 
+/// Counting round a range: `min` follows `max`. Positions and residues are taken modulo the number of
+/// values in the range, in unsigned integers of the representation's own width.
+fn Cycle(comptime Repr: type, comptime min: Repr, comptime max: Repr) type {
+    return struct {
+        const Word = @Int(.unsigned, @bitSizeOf(Repr));
+        /// Every value of `Repr`: its own wrapping operators count round this range, whose size `Word`
+        /// does not hold.
+        const whole = min == std.math.minInt(Repr) and max == std.math.maxInt(Repr);
+        const size: Word = @as(comptime_int, max) - @as(comptime_int, min) + 1;
+
+        fn residue(value: Repr) Word {
+            const magnitude: Word = @abs(value) % size;
+            return if (value < 0 and magnitude != 0) size - magnitude else magnitude;
+        }
+        fn position(value: Repr) Word {
+            return @as(Word, @bitCast(value)) -% @as(Word, @bitCast(min));
+        }
+        fn at(place: Word) Repr {
+            return @bitCast(@as(Word, @bitCast(min)) +% place);
+        }
+        fn plus(a: Word, b: Word) Word {
+            return if (a >= size - b) a - (size - b) else a + b;
+        }
+        fn minus(a: Word, b: Word) Word {
+            return if (a >= b) a - b else a + (size - b);
+        }
+        fn times(a: Word, b: Word) Word {
+            if (comptime @bitSizeOf(Word) <= 64) {
+                const Wide = @Int(.unsigned, 2 * @bitSizeOf(Word));
+                return @intCast((@as(Wide, a) * b) % size); // safe: a remainder of size, which Word holds
+            }
+            // No target divides 256 bits: the product is built a bit at a time, reduced at each.
+            var product: Word = 0;
+            var addend = a;
+            var left = b;
+            while (left != 0) : (left >>= 1) {
+                if (left & 1 != 0) product = plus(product, addend);
+                addend = plus(addend, addend);
+            }
+            return product;
+        }
+        fn add(value: Repr, rhs: Repr) Repr {
+            return if (comptime whole) value +% rhs else at(plus(position(value), residue(rhs)));
+        }
+        fn sub(value: Repr, rhs: Repr) Repr {
+            return if (comptime whole) value -% rhs else at(minus(position(value), residue(rhs)));
+        }
+        fn mul(value: Repr, rhs: Repr) Repr {
+            return if (comptime whole) value *% rhs else at(minus(times(residue(value), residue(rhs)), residue(min)));
+        }
+    };
+}
+
+/// The bytes `value` takes in decimal, its sign included.
+fn decimalLen(comptime value: comptime_int) usize {
+    comptime {
+        var len: usize = @intFromBool(value < 0);
+        var left = @abs(value);
+        while (true) {
+            len += 1;
+            left = @divTrunc(left, 10);
+            if (left == 0) return len;
+        }
+    }
+}
+
+/// What `Ranged.convert` returns: `Target` where it holds the whole range, `InitError!Target` where it
+/// holds part of it.
+fn Converted(comptime min: comptime_int, comptime max: comptime_int, comptime Target: type) type {
+    const wanted = "a ranged integer converts to another int.Ranged, not to " ++ @typeName(Target);
+    if (@typeInfo(Target) != .@"enum" or !@hasDecl(Target, "aegis_scalar")) @compileError(wanted);
+    const declared = Target.aegis_scalar;
+    if (declared.contract != 1 or declared.kind != .ranged) @compileError(wanted);
+    if (declared.minimum > max or declared.maximum < min)
+        @compileError(std.fmt.comptimePrint("{d} to {d} and {d} to {d} share no value", .{ min, max, declared.minimum, declared.maximum }));
+    return if (declared.minimum <= min and max <= declared.maximum) Target else error{OutOfRange}!Target;
+}
+
 /// Inclusive compile-time bounds; operations validate representation overflow before range.
 pub fn Ranged(comptime Repr: type, comptime min: Repr, comptime max: Repr) type {
     scalar.abiInteger(Repr);
@@ -217,9 +295,36 @@ pub fn Ranged(comptime Repr: type, comptime min: Repr, comptime max: Repr) type 
         pub const DivError = Checked(Repr).DivError || InitError;
         pub const RemError = Checked(Repr).RemError || InitError;
         pub const ShlError = Checked(Repr).ShlError || InitError;
+        /// `Malformed` for text that is no whole number, `OutOfRange` for a number outside the range.
+        pub const ParseError = error{Malformed} || InitError;
+        /// The most bytes `format` writes, exactly, for a buffer that holds any value of this type.
+        pub const max_text_len: usize = @max(decimalLen(min), decimalLen(max));
+        const cycle = Cycle(Repr, min, max);
         pub fn init(value: Repr) InitError!Self {
             if (value < min or value > max) return error.OutOfRange;
             return @fromBackingInt(value);
+        }
+        /// The value of the range nearest to `value`, an integer of any type: no error, for any input. For
+        /// a setting where too much means the most there is; where it means a mistake, `init`.
+        pub fn clamp(value: anytype) Self {
+            const Source = @TypeOf(value);
+            const low: comptime_int = min;
+            const high: comptime_int = max;
+            switch (@typeInfo(Source)) {
+                .comptime_int => return comptime @fromBackingInt(@as(Repr, @min(@max(value, low), high))),
+                .int => {},
+                else => @compileError("clamp takes an integer, not " ++ @typeName(Source)),
+            }
+            if (comptime std.math.maxInt(Source) < low) {
+                return @fromBackingInt(min);
+            } else if (comptime std.math.minInt(Source) > high) {
+                return @fromBackingInt(max);
+            } else {
+                // Each bound is compared only where Source reaches past it, so it is a Source there.
+                if (comptime std.math.minInt(Source) < low) if (value < low) return @fromBackingInt(min);
+                if (comptime std.math.maxInt(Source) > high) if (value > high) return @fromBackingInt(max);
+                return @fromBackingInt(@as(Repr, @intCast(value))); // safe: between min and max, both of Repr
+            }
         }
         /// A value known at compile time, checked there: one out of range does not compile. For a default
         /// or a constant, `.literal(8)` where `init` would need a `catch`.
@@ -244,6 +349,19 @@ pub fn Ranged(comptime Repr: type, comptime min: Repr, comptime max: Repr) type 
                 @compileError(std.fmt.comptimePrint("{d} to {d} does not fit {s}", .{ min, max, @typeName(Target) }));
             return @intCast(@backingInt(self)); // safe: the range fits Target, checked above at compile time
         }
+        /// The value in another range, a wider or a narrower `int.Ranged` of any representation and any
+        /// aegis copy. No error and no check where `Target` holds this whole range, `OutOfRange` for a
+        /// value it does not hold otherwise; two ranges with no value in common do not compile.
+        pub fn convert(self: Self, comptime Target: type) Converted(min, max, Target) {
+            const bounds = Target.aegis_scalar;
+            const value = @backingInt(self);
+            const low: comptime_int = bounds.minimum;
+            const high: comptime_int = bounds.maximum;
+            // A bound inside this range is a Repr; one outside it holds for every value.
+            if (comptime low > min) if (value < low) return error.OutOfRange;
+            if (comptime high < max) if (value > high) return error.OutOfRange;
+            return @as(Target, @fromBackingInt(@as(Target.Representation, @intCast(value)))); // safe: within Target's bounds, checked above
+        }
         pub fn add(self: Self, rhs: Repr) AddError!Self {
             return init((try Checked(Repr).init(@backingInt(self)).add(rhs)).raw());
         }
@@ -261,6 +379,56 @@ pub fn Ranged(comptime Repr: type, comptime min: Repr, comptime max: Repr) type 
         }
         pub fn shl(self: Self, amount: std.math.Log2Int(Repr)) ShlError!Self {
             return init((try Checked(Repr).init(@backingInt(self)).shl(amount)).raw());
+        }
+        /// The sum, held at the end of the range it runs past.
+        pub fn saturatingAdd(self: Self, rhs: Repr) Self {
+            return clamp(@backingInt(self) +| rhs);
+        }
+        /// The difference, held at the end of the range it runs past.
+        pub fn saturatingSub(self: Self, rhs: Repr) Self {
+            return clamp(@backingInt(self) -| rhs);
+        }
+        /// The product, held at the end of the range it runs past.
+        pub fn saturatingMul(self: Self, rhs: Repr) Self {
+            return clamp(@backingInt(self) *| rhs);
+        }
+        /// The sum counted round the range, where `minimum` follows `maximum`: 22 o'clock and 3 hours is 1
+        /// o'clock. The range's size is the modulus, not the representation's.
+        pub fn wrappingAdd(self: Self, rhs: Repr) Self {
+            return @fromBackingInt(cycle.add(@backingInt(self), rhs));
+        }
+        /// The difference counted round the range, where `maximum` comes before `minimum`.
+        pub fn wrappingSub(self: Self, rhs: Repr) Self {
+            return @fromBackingInt(cycle.sub(@backingInt(self), rhs));
+        }
+        /// The one value of the range that differs from the product by a whole number of turns round it.
+        pub fn wrappingMul(self: Self, rhs: Repr) Self {
+            return @fromBackingInt(cycle.mul(@backingInt(self), rhs));
+        }
+        /// Reads the number in decimal: digits, after a `-` where it is negative, and nothing else: no
+        /// `+`, no space, no separator, no other base. Leading zeros are read.
+        pub fn parse(text: []const u8) ParseError!Self {
+            const Word = @Int(.unsigned, @bitSizeOf(Repr));
+            const negative = text.len != 0 and text[0] == '-';
+            const digits = text[@intFromBool(negative)..];
+            if (digits.len == 0) return error.Malformed;
+            var magnitude: Word = 0;
+            var past = false; // the number is longer than Word holds; what follows must still be digits
+            for (digits) |byte| {
+                if (!std.ascii.isDigit(byte)) return error.Malformed;
+                const shifted = @mulWithOverflow(magnitude, 10);
+                const next = @addWithOverflow(shifted[0], byte - '0');
+                past = past or shifted[1] != 0 or next[1] != 0;
+                magnitude = next[0];
+            }
+            // The least value's magnitude, zero in an unsigned representation.
+            const least: Word = comptime -@as(comptime_int, std.math.minInt(Repr));
+            if (past or magnitude > if (negative) least else @as(Word, std.math.maxInt(Repr))) return error.OutOfRange;
+            return init(@bitCast(if (negative) 0 -% magnitude else magnitude));
+        }
+        /// Writes the number in decimal, as `parse` reads it back.
+        pub fn format(self: Self, w: *std.Io.Writer) std.Io.Writer.Error!void {
+            return w.print("{d}", .{@backingInt(self)});
         }
         pub fn toBytes(self: Self, endian: std.lang.Endian) scalar.Bytes(Repr) {
             return scalar.encode(Repr, @backingInt(self), endian);
