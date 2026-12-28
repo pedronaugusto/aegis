@@ -1,9 +1,9 @@
 //! A list whose positions are a type, and a set of such positions.
 const std = @import("std");
-const assert = @import("../assert.zig");
-const Region = @import("../Region.zig");
-const index = @import("index.zig");
-const move = @import("../move.zig");
+const assert = @import("../../assert.zig");
+const Region = @import("../../Region.zig");
+const index = @import("../index.zig");
+const move = @import("../../move.zig");
 
 fn wantIndex(comptime name: []const u8, comptime I: type) void {
     const message = name ++ " is indexed by a handle.Index, not by " ++ @typeName(I);
