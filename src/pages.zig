@@ -86,6 +86,7 @@ pub fn decommit(committed: []u8, keep: usize) bool {
     return true;
 }
 
+/// `LockedMemoryLimitExceeded` where the process, or the whole system, may lock no more.
 pub const LockError = error{ LockedMemoryLimitExceeded, PermissionDenied, SystemResources, Unexpected };
 
 /// Keeps committed pages in RAM, never written to swap, until they are released or `unlock`ed. On a
@@ -102,6 +103,8 @@ pub fn lock(memory: Pages) LockError!void {
     }
     std.process.lockMemory(memory, .{}) catch |err| switch (err) {
         error.UnsupportedOperation => assert.never("this target's mlock is declared"),
+        // macOS and the BSDs answer EAGAIN for a limit, as their mlock(2) has it; Linux for pages it could not lock.
+        error.SystemResources => return if (comptime builtin.target.os.tag.isBSD()) error.LockedMemoryLimitExceeded else error.SystemResources,
         else => |refusal| return refusal,
     };
 }

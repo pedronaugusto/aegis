@@ -32,9 +32,8 @@ pub const Options = struct {
     undumped: bool = false,
 };
 
-/// `LockedMemoryLimitExceeded` where the process may lock no more (`RLIMIT_MEMLOCK`; on Windows its
-/// minimum working set), which macOS and the BSDs also report as `SystemResources`; `PermissionDenied`
-/// where it may lock none. With `undumped`, `DumpExclusionRefused` where the kernel refuses that advice.
+/// `LockedMemoryLimitExceeded` where no more may be locked, by this process (`RLIMIT_MEMLOCK`; on Windows
+/// its minimum working set) or by the whole system; `PermissionDenied` where it may lock none. With `undumped`, `DumpExclusionRefused` where the kernel refuses that advice.
 pub fn InitError(comptime options: Options) type {
     const Base = error{OutOfMemory} || pages.LockError;
     return if (options.undumped) Base || error{DumpExclusionRefused} else Base;
