@@ -263,6 +263,7 @@ const examples = [_][]const u8{
     "examples/lazy.zig",
     "examples/signal.zig",
     "examples/pulse.zig",
+    "examples/barrier.zig",
     "examples/io.zig",
     "examples/points.zig",
     "examples/atomic.zig",

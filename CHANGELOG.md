@@ -21,6 +21,7 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 - `secret.LockedMemory`: pages for secrets, locked in RAM between two inaccessible ones and erased when they end, with `.undumped` to leave them out of core dumps where the system can. A system that cannot keep a promise does not compile it, and a lock refused is an error.
 - `secret.equalInt(T, a, b)` and `secret.compareInt(T, a, b)`, for signed and unsigned integers of 8, 16, 32, 64 and 128 bits; `secret.Choice.swapInt` and `swapBytes`, which exchange two values or none; and `secret.Choice.selectInt` for 128-bit integers.
 - `SharedWeak(T, cleanup)` and `SharedWeakIo(T, cleanup)`: `Shared` with weak handles, `downgrade` to make one and `upgrade` to get a handle back, or null once the value was cleaned. `Shared` keeps its one count.
+- `Barrier`, a meeting of a fixed number of tasks over any `std.Io`: `wait`, `waitUncancelable` and `waitTimeout`, true for the one task that completed the round. The rounds follow each other with nothing to reset, and a wait that is canceled or times out takes its arrival back.
 
 ### Fixed
 

@@ -39,6 +39,8 @@ pub const Lazy = sync.Lazy;
 pub const Signal = sync.Signal;
 /// A repeated wake across tasks: bumped by any side, waited past by any task from the generation it last saw.
 pub const Pulse = sync.Pulse;
+/// A meeting of a fixed number of tasks, round after round: none goes on before all have arrived.
+pub const Barrier = sync.Barrier;
 /// A lock-free cell for one id, count, unit or plain enum, or one single-item pointer, read and written whole.
 pub const Atomic = sync.Atomic;
 /// Counted shared ownership of one allocated value, cleaned by the last release.

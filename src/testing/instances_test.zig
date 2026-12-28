@@ -130,6 +130,7 @@ test "every public type function, made at a representative parameter, compiles e
     r(aegis.Region.Tail(u32));
     r(aegis.SharedWeak(u32, noop).Weak);
     r(aegis.Pulse);
+    r(aegis.Barrier);
 }
 
 /// The public type functions under `T` (aegis's root, then each namespace it exports), by path.
