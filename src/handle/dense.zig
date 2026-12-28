@@ -1,9 +1,11 @@
 //! Dense values with two-way slot links, each part on a region of its own, so growth moves
 //! nothing. Swap removal moves the last value into the hole, and invalidates that value's borrows.
+const std = @import("std");
 const assert = @import("../assert.zig");
 const Region = @import("../Region.zig");
 const Domain = @import("Domain.zig");
-const SlotPool = @import("slot_pool.zig").SlotPool;
+const slot_pool = @import("slot_pool.zig");
+const SlotPool = slot_pool.SlotPool;
 const move = @import("../move.zig");
 const overlap = @import("overlap.zig");
 pub fn DenseSlotMap(comptime T: type, comptime Tag: type) type {
@@ -41,18 +43,50 @@ pub fn DenseSlotMap(comptime T: type, comptime Tag: type) type {
         pub fn itemsConst(self: *const Self) []const T {
             return self.aegis_values[0..self.aegis_used];
         }
+        /// The live values' keys, each at its value's place in `items`. A removal moves the last of both.
+        pub fn keys(self: *const Self) []const Key {
+            return self.aegis_keys[0..self.aegis_used];
+        }
         pub fn len(self: *const Self) usize {
             return self.aegis_used;
+        }
+        /// Room for one more value and its key.
+        fn makeRoom(self: *Self) Region.Error!void {
+            if (self.aegis_used == self.aegis_values.len) self.aegis_values = try self.aegis_value_region.extend(T, self.aegis_values, 1);
+            if (self.aegis_used == self.aegis_keys.len) self.aegis_keys = try self.aegis_key_region.extend(Key, self.aegis_keys, 1);
         }
         pub fn insert(self: *Self, source: *T) InsertError!Key {
             if (overlap.overlapsOwner(T, source, self) or overlap.overlaps(T, source, self.aegis_values)) return error.AliasedStorage;
             // Room first, so a failure leaves the map as it was; room left over serves the next insert.
-            if (self.aegis_used == self.aegis_values.len) self.aegis_values = try self.aegis_value_region.extend(T, self.aegis_values, 1);
-            if (self.aegis_used == self.aegis_keys.len) self.aegis_keys = try self.aegis_key_region.extend(Key, self.aegis_keys, 1);
+            try self.makeRoom();
             var position = self.aegis_used;
             const key = try self.aegis_primary.insert(&position);
             move.intoPoisoning(T, source, &self.aegis_values[self.aegis_used]);
             self.aegis_keys[self.aegis_used] = key;
+            self.aegis_used += 1;
+            return key;
+        }
+        pub fn InsertInPlaceError(comptime init_fn: anytype) type {
+            return slot_pool.InPlaceError(InsertError, init_fn);
+        }
+        /// A value built in its place by `init_fn(context, key, &value)`, which returns void or an error
+        /// union of void: for a value that keeps its own key. On its error the place is erased, without a
+        /// cleanup, and the key stays dead for good. `init_fn` must not change the map, which stops the
+        /// program in every build: the place it builds in is the map's next.
+        pub fn insertInPlace(self: *Self, context: anytype, comptime init_fn: anytype) InsertInPlaceError(init_fn)!Key {
+            try self.makeRoom();
+            const place = self.aegis_used;
+            var position = place;
+            const key = try self.aegis_primary.insert(&position);
+            const value = &self.aegis_values[place];
+            const made = init_fn(context, key, value);
+            assert.invariant(self.aegis_used == place, "a value's init_fn changed the map it is built in");
+            if (comptime @typeInfo(@TypeOf(made)) == .error_union) made catch |err| {
+                std.crypto.secureZero(u8, std.mem.asBytes(value));
+                self.aegis_primary.remove(key, &position) catch assert.never("the key was inserted above and the position is a local");
+                return err;
+            };
+            self.aegis_keys[place] = key;
             self.aegis_used += 1;
             return key;
         }
@@ -78,6 +112,21 @@ pub fn DenseSlotMap(comptime T: type, comptime Tag: type) type {
                 move.intoPoisoning(T, &self.aegis_values[self.aegis_used], &self.aegis_values[position]);
                 self.aegis_keys[position] = self.aegis_keys[self.aegis_used];
                 (self.aegis_primary.get(self.aegis_keys[position]) catch assert.never("the live swapped key retains its primary association")).* = position;
+            }
+        }
+        /// Keeps the values `keep(context, key, &value)` is true for and cleans the others, in reverse
+        /// dense order, each asked about once. `keep` may change a value; reentry is forbidden in it and
+        /// in `cleanup`.
+        pub fn retain(self: *Self, context: anytype, comptime keep: fn (@TypeOf(context), Key, *T) bool, comptime cleanup: fn (*T) void) void {
+            var i = self.aegis_used;
+            while (i != 0) {
+                i -= 1;
+                const key = self.aegis_keys[i];
+                if (keep(context, key, &self.aegis_values[i])) continue;
+                var detached: T = undefined;
+                // The last value, which was kept, moves into this place.
+                self.remove(key, &detached) catch assert.never("a dense entry is live and detached storage is disjoint");
+                cleanup(&detached);
             }
         }
         /// Reverse dense order; cleanup receives detached values, never a stored pointer.
