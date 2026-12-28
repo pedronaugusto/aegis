@@ -17,6 +17,7 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 - `handle.SlotOptions.compact`: a keyed pool's keys in 8 bytes, as an integer both ways (`raw`, `fromRaw`) and with an optional key of the same size. Such a key carries no instance: one of another pool of the same type and tag is not told apart.
 - `handle.IndexList(T, I)`, a list on a region whose positions are the type `I`, and `handle.IndexSet(I)`, a set of them. `handle.Index(Tag, Repr).Representation`.
 - `input.Refined(T, holds)`: a value a predicate was true for, checked by `init`, by `literal` at compile time or by an `Untrusted`'s `parse`. `input.NonEmpty(Item)` and `input.Finite(Float)` are two ready ones.
+- `bounded.Map(K, V, N, Context)`, `bounded.Set(K, N, Context)` and `bounded.PriorityQueue(T, N, Context)`: at most `N` entries, in place, with no allocator, and `Full` past them.
 
 ### Fixed
 

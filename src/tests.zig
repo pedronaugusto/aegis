@@ -34,6 +34,7 @@ test {
     _ = @import("secret/machine_test.zig");
     _ = @import("testing/bounded_test.zig");
     _ = @import("testing/bounded_ends_test.zig");
+    _ = @import("testing/bounded_map_test.zig");
     _ = @import("bounded/prefix.zig");
     _ = @import("testing/sync_test.zig");
     _ = @import("testing/consumers_test.zig");

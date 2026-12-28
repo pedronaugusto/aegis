@@ -12,6 +12,11 @@ const Tag = struct {};
 const States = enum { idle, open };
 const Events = enum { start };
 fn noop(_: *u32) void {}
+const Least = struct {
+    pub fn compare(_: Least, a: *const u32, b: *const u32) std.math.Order {
+        return std.math.order(a.*, b.*);
+    }
+};
 fn isOdd(value: u32) bool {
     return value % 2 == 1;
 }
@@ -83,6 +88,9 @@ const made = .{
     .{ "bounded.Ring", aegis.bounded.Ring(u8, 4) },
     .{ "bounded.Buffer", aegis.bounded.Buffer(u8) },
     .{ "bounded.RingBuffer", aegis.bounded.RingBuffer(u8) },
+    .{ "bounded.Map", aegis.bounded.Map(u8, u32, 4, std.hash_map.AutoContext(u8)) },
+    .{ "bounded.Set", aegis.bounded.Set(u8, 4, std.hash_map.AutoContext(u8)) },
+    .{ "bounded.PriorityQueue", aegis.bounded.PriorityQueue(u32, 4, Least) },
     .{ "bounded.Limit", aegis.bounded.Limit(u32) },
     .{ "bounded.Budget", aegis.bounded.Budget(u32) },
 };

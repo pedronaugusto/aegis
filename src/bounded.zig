@@ -6,11 +6,11 @@ const move = @import("move.zig");
 const prefix = @import("bounded/prefix.zig");
 const diagnostics = builtin.optimize == .debug;
 
-/// The value forms copy what they take and return, which breaks what a type with a move of its own
-/// promises: such a `T` has the pointer forms alone.
-fn copied(comptime T: type, comptime form: []const u8, comptime by_pointer: []const u8) void {
-    if (move.declares(T)) @compileError("bounded: " ++ form ++ " copies its value, and " ++ @typeName(T) ++ " declares moveInto: use " ++ by_pointer);
-}
+const copied = prefix.copied;
+
+pub const Map = @import("bounded/map.zig").Map;
+pub const Set = @import("bounded/map.zig").Set;
+pub const PriorityQueue = @import("bounded/queue.zig").PriorityQueue;
 
 /// Initialized prefix. `append` and `pop` copy a value in and out; `appendFrom` and `popInto` move one from
 /// and to the caller's storage, for any `T`, and are the only ones for a `T` that declares `moveInto`. A

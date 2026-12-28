@@ -1,11 +1,19 @@
 //! A connection's outgoing queue and its byte budget: fixed capacity, explicit failure when
 //! full, and admission that can never pass its maximum.
+const std = @import("std");
 const aegis = @import("aegis");
 
 const bounded = aegis.bounded;
 const Frame = struct { id: u32, len: u32 };
 
 fn forget(_: *u32) void {}
+
+/// The frame that is due first comes out first.
+const Due = struct {
+    pub fn compare(_: Due, a: *const Frame, b: *const Frame) std.math.Order {
+        return std.math.order(a.id, b.id);
+    }
+};
 
 pub fn main() !void {
     var outgoing: bounded.Ring(Frame, 2) = .init;
@@ -34,6 +42,19 @@ pub fn main() !void {
     try admitted.appendFrom(&cancel);
     defer admitted.deinit(bounded.Budget(u32).Reservation.release);
     aegis.assert.invariant(in_flight.remaining() == 324, "the budget never holds more than its maximum");
+
+    // At most two peers, each with its count, and no allocator. A third is an error, a second insert too.
+    var peers: bounded.Map([]const u8, u32, 2, std.hash_map.StringContext) = .init;
+    (try peers.getOrInsert("ada", 0)).* += 1;
+    (try peers.getOrInsert("ada", 0)).* += 1;
+    try peers.insert("ben", 1);
+    if (peers.insert("cy", 1)) |_| unreachable else |err| aegis.assert.invariant(err == error.Full, "two and no more");
+    aegis.assert.invariant(peers.get("ada").?.* == 2 and peers.remove("ben").? == 1, "found by its key");
+
+    // The next one due is always the next one out.
+    var due: bounded.PriorityQueue(Frame, 4, Due) = .init;
+    for ([_]u32{ 9, 4, 6 }) |id| try due.push(.{ .id = id, .len = 0 });
+    aegis.assert.invariant(due.pop().?.id == 4 and (try due.peek()).id == 6, "the least first");
 
     // A growable array with a hard ceiling, its storage the caller's.
     var storage: [4]u32 = undefined;

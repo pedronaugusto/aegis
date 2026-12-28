@@ -1,7 +1,14 @@
-//! The moves inside an initialized prefix that a fixed and an allocated list share: a gap opened for an
-//! entry, a gap closed after one. The caller checked the index and the room.
+//! What the bounded containers share: the rule for the forms that copy, and the moves inside an
+//! initialized prefix, a gap opened for an entry and a gap closed after one, whose caller checked the
+//! index and the room.
 const std = @import("std");
 const move = @import("../move.zig");
+
+/// The value forms copy what they take and return, which breaks what a type with a move of its own
+/// promises: such a `T` has the pointer forms alone.
+pub fn copied(comptime T: type, comptime form: []const u8, comptime by_pointer: []const u8) void {
+    if (move.declares(T)) @compileError("bounded: " ++ form ++ " copies its value, and " ++ @typeName(T) ++ " declares moveInto: use " ++ by_pointer);
+}
 
 /// Moves the entries from `index` up by one, so `storage[index]` takes a new one. `storage` holds more
 /// than `used`.
