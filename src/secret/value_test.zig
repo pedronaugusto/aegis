@@ -146,3 +146,77 @@ test "A5 Choice compiles on every build and is audited only on a listed one" {
     const a = [_]u8{ 1, 2, 3 };
     try std.testing.expect(s.equal(3, &a, &a).declassify("test verdict"));
 }
+
+/// Every kernel over two integers against the language's own operators.
+fn expectIntegers(comptime T: type, a: T, b: T) !void {
+    try t.expectEqual(a == b, reveal(s.equalInt(T, a, b)));
+    const order = s.compareInt(T, a, b);
+    try t.expectEqual(a < b, reveal(order.lt));
+    try t.expectEqual(a == b, reveal(order.eq));
+    try t.expectEqual(a > b, reveal(order.gt));
+    for (0..2) |bit| {
+        const choice = try s.Choice.fromBit(@intCast(bit)); // safe: public 0/1
+        try t.expectEqual(if (bit == 1) b else a, choice.selectInt(T, a, b));
+        var x = a;
+        var y = b;
+        choice.swapInt(T, &x, &y);
+        try t.expectEqual(if (bit == 1) b else a, x);
+        try t.expectEqual(if (bit == 1) a else b, y);
+        choice.swapInt(T, &x, &x);
+        try t.expectEqual(if (bit == 1) b else a, x);
+    }
+}
+
+test "integers compare, order, select and swap as the language's operators say, exhaustively at 8 bits" {
+    for (0..256) |i| for (0..256) |j| {
+        const a: u8 = @intCast(i); // safe: byte-domain loop
+        const b: u8 = @intCast(j); // safe: byte-domain loop
+        try expectIntegers(u8, a, b);
+        try expectIntegers(i8, @bitCast(a), @bitCast(b));
+    };
+}
+
+test "integers of every width order at their ends, around the sign and across a 128-bit value's halves" {
+    inline for (.{ u16, i16, u32, i32, u64, i64, u128, i128 }) |T| {
+        const Bits = @Int(.unsigned, @bitSizeOf(T));
+        const half = @bitSizeOf(T) / 2;
+        const top: Bits = 1 << (@bitSizeOf(T) - 1);
+        const patterns = [_]Bits{ 0, 1, 2, top - 1, top, top + 1, std.math.maxInt(Bits), std.math.maxInt(Bits) - 1, 1 << half, (1 << half) - 1, (1 << half) + 1, top | (1 << half), top | 1 };
+        for (patterns) |a| for (patterns) |b| try expectIntegers(T, @bitCast(a), @bitCast(b));
+    }
+}
+
+test "generated integers of every width agree with the operators" {
+    const shake = @import("shakedown");
+    try shake.check(t.allocator, {}, struct {
+        fn property(_: void, c: *shake.Case) !void {
+            inline for (.{ u16, i16, u32, i32, u64, i64, u128, i128 }) |T| {
+                const a = shake.gen.int(c.source, T);
+                try expectIntegers(T, a, shake.gen.int(c.source, T));
+                try expectIntegers(T, a, a);
+            }
+        }
+    }.property, .{ .cases = 1024, .seed = 0xa51 });
+}
+
+test "bytes swap in place, whole or not at all, and a partial overlap changes nothing" {
+    const zero = try s.Choice.fromBit(0);
+    const one = try s.Choice.fromBit(1);
+    const first: [33]u8 = @splat(0x11);
+    const second: [33]u8 = @splat(0xee);
+    var a = first;
+    var b = second;
+    try zero.swapBytes(33, &a, &b);
+    try t.expectEqualSlices(u8, &first, &a);
+    try t.expectEqualSlices(u8, &second, &b);
+    try one.swapBytes(33, &a, &b);
+    try t.expectEqualSlices(u8, &second, &a);
+    try t.expectEqualSlices(u8, &first, &b);
+    try one.swapBytes(33, &a, &a);
+    try t.expectEqualSlices(u8, &second, &a);
+    var storage: [9]u8 = .{ 1, 2, 3, 4, 5, 6, 7, 8, 9 };
+    try t.expectError(error.PartialOverlap, one.swapBytes(8, storage[0..8], storage[1..9]));
+    try t.expectEqualSlices(u8, &.{ 1, 2, 3, 4, 5, 6, 7, 8, 9 }, &storage);
+    var empty: [0]u8 = .{};
+    try one.swapBytes(0, &empty, &empty);
+}

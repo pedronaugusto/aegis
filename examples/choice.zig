@@ -32,6 +32,15 @@ pub fn main() !void {
     const order = secret.compareUnsigned(4, .big, &.{ 0, 0, 1, 0 }, &.{ 0, 0, 0, 255 });
     aegis.assert.invariant(order.gt.declassify("a public test of the comparison"), "256 is greater than 255");
 
+    // Integers held as values, signed ones by their sign, and an exchange that happens or not without
+    // saying which: the step of a ladder over a secret scalar.
+    var low: u64 = 9;
+    var high: u64 = 4;
+    const swap = secret.compareInt(u64, low, high).gt;
+    swap.swapInt(u64, &low, &high);
+    aegis.assert.invariant(low == 4 and high == 9, "in order, and which way they came is not told");
+    aegis.assert.invariant(secret.equalInt(i32, -5, -5).declassify("a public test of the comparison"), "equal");
+
     // Whether this build's lowering is one check-choices inspects; a consumer that needs the
     // evidence asserts it at compile time.
     std.mem.doNotOptimizeAway(secret.Choice.audited);
