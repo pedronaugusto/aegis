@@ -36,6 +36,9 @@ pub const cases = [_]Case{
     .{ .module = "Once", .name = "once-recursive", .when = .debug, .message = "recursive Once initializer", .runs_unchecked = false, .run = onceRecursive },
     .{ .module = "Shared", .name = "shared-overflow", .when = .always, .message = "shared owner handle count overflow", .run = sharedOverflow },
     .{ .module = "Shared", .name = "shared-twice", .when = .debug, .message = "reached unreachable code", .runs_unchecked = false, .run = sharedTwice },
+    .{ .module = "Shared", .name = "shared-weak-overflow", .when = .always, .message = "shared owner handle count overflow", .run = sharedWeakOverflow },
+    .{ .module = "Shared", .name = "shared-weak-upgrade-overflow", .when = .always, .message = "shared owner handle count overflow", .run = sharedWeakUpgradeOverflow },
+    .{ .module = "Shared", .name = "shared-weak-twice", .when = .debug, .message = "reached unreachable code", .runs_unchecked = false, .run = sharedWeakTwice },
     .{ .module = "Order", .name = "order-same-owner", .when = .debug, .message = "SameOwner", .runs_unchecked = false, .run = orderSameOwner },
     .{ .module = "Confined", .name = "confined-access", .when = .checked, .message = "Confined accessed", .run = confinedAccess },
     .{ .module = "Confined", .name = "confined-handoff", .when = .checked, .message = "Confined accessed", .run = confinedHandoff },
@@ -60,6 +63,8 @@ pub const cases = [_]Case{
     .{ .module = "Region", .name = "region-tail-sealed", .when = .checked, .message = "region tail used after it was sealed", .run = regionTailSealed },
     .{ .module = "handle", .name = "slot-free-twice", .when = .checked, .message = "slot freed twice", .run = slotFreeTwice },
     .{ .module = "handle", .name = "slot-out-of-range", .when = .always, .message = "slot handle out of range", .run = slotOutOfRange },
+    .{ .module = "handle", .name = "index-outside-list", .when = .always, .message = "index outside its list", .run = indexOutsideList },
+    .{ .module = "handle", .name = "dense-maker-grows", .when = .always, .message = "a value's init_fn changed the map it is built in", .run = denseMakerGrows },
     .{ .module = "handle", .name = "run-free-twice", .when = .always, .message = "run freed twice", .run = runFreeTwice },
     .{ .module = "Region", .name = "region-tail-shrink", .when = .always, .message = "region tail shrunk past its length", .run = regionTailShrink },
     .{ .module = "flat", .name = "flat-wrong-variant", .when = .always, .message = "Flat union read as a variant it does not hold", .run = flatWrongVariant },
@@ -185,6 +190,34 @@ fn sharedOverflow(_: std.process.Init) !void {
 
 fn sharedTwice(_: std.process.Init) !void {
     var owner = try S.create(std.heap.page_allocator, 1);
+    var other = owner.retain();
+    owner.release();
+    owner.release();
+    other.release();
+}
+
+const W = a.SharedWeak(u64, cleanup);
+
+/// An owner whose count was deliberately corrupted, in an isolated child process, to stand at its limit.
+fn fullWeakly() !W {
+    const owner = try W.create(std.heap.page_allocator, 1);
+    owner.aegis_memory.aegis_block.data.count.store(W.maximum_handles, .monotonic);
+    return owner;
+}
+
+fn sharedWeakOverflow(_: std.process.Init) !void {
+    var owner = try fullWeakly();
+    _ = owner.retain();
+}
+
+fn sharedWeakUpgradeOverflow(_: std.process.Init) !void {
+    var owner = try fullWeakly();
+    const weak = owner.downgrade();
+    _ = weak.upgrade();
+}
+
+fn sharedWeakTwice(_: std.process.Init) !void {
+    var owner = try W.create(std.heap.page_allocator, 1);
     var other = owner.retain();
     owner.release();
     owner.release();
@@ -420,6 +453,27 @@ fn slotOutOfRange(_: std.process.Init) !void {
     defer pool.deinit();
     _ = try pool.alloc(1);
     std.mem.doNotOptimizeAway(pool.get(@fromBackingInt(1)).*);
+}
+
+fn indexOutsideList(_: std.process.Init) !void {
+    var list = a.handle.IndexList(u64, a.handle.Index(struct {}, u32)).init(try region());
+    defer list.deinit(cleanup);
+    _ = try list.append(1);
+    std.mem.doNotOptimizeAway(list.get(@fromBackingInt(1)).*);
+}
+
+fn denseMakerGrows(_: std.process.Init) !void {
+    const Map = a.handle.DenseSlotMap(u64, struct {});
+    const Maker = struct {
+        fn grow(map: *Map, _: Map.Key, value: *u64) void {
+            var more: u64 = 2;
+            _ = map.insert(&more) catch return;
+            value.* = 1;
+        }
+    };
+    var map = try Map.init(.{ .slots = try region(), .values = try region(), .keys = try region() }, .{ .namespace = 7, .serial = 1 });
+    defer map.deinit(cleanup);
+    _ = try map.insertInPlace(&map, Maker.grow);
 }
 
 fn runFreeTwice(_: std.process.Init) !void {
