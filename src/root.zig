@@ -282,8 +282,9 @@ pub const lint_rules = .{
         .{ .rule = .A015, .decl = std.Io.net.Stream, .held = .field, .with = .{ own.OwnedIo, own.Unowned }, .why = "a stream held by value in a field is an owner nothing checks: own.Stream (an own.OwnedIo) releases it once; own.Unowned names one its owner keeps and closes" },
         .{ .rule = .A015, .decl = std.Io.net.Server, .held = .field, .with = .{ own.OwnedIo, own.Unowned }, .why = "a server held by value in a field is an owner nothing checks: own.Server (an own.OwnedIo) releases it once; own.Unowned names one its owner keeps and closes" },
         .{ .rule = .A015, .decl = std.process.Child, .held = .field, .with = .{ own.OwnedIo, own.Unowned }, .why = "a child held by value in a field is an owner nothing checks: own.OwnedIo waits for it once; own.Unowned names one its owner waits for" },
-        // A012: growth with a stated limit, where a project selects it. std's maps, MultiArrayList and
-        // priority queues have no bounded answer in aegis, so they are not named.
+        // A012: growth with a stated limit, where a project selects it. std's maps and priority
+        // queues, reserved to a size, are the answer where a capacity is known only at run time, and
+        // MultiArrayList has no bounded form here, so they are not named.
         .{ .rule = .A012, .decl = std.ArrayList, .with = .{ bounded.Array, bounded.Buffer }, .why = "a list that grows without a limit: bounded.Array holds its capacity inline, bounded.Buffer over memory the caller states" },
         .{ .rule = .A012, .decl = std.array_list.Aligned, .with = .{ bounded.Array, bounded.Buffer }, .why = "a list that grows without a limit: bounded.Array holds its capacity inline, bounded.Buffer over memory the caller states" },
         .{ .rule = .A012, .decl = std.array_list.Managed, .with = .{ bounded.Array, bounded.Buffer }, .why = "a list that grows without a limit: bounded.Array holds its capacity inline, bounded.Buffer over memory the caller states" },
