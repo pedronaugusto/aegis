@@ -12,6 +12,9 @@ const Tag = struct {};
 const States = enum { idle, open };
 const Events = enum { start };
 fn noop(_: *u32) void {}
+fn isOdd(value: u32) bool {
+    return value % 2 == 1;
+}
 fn noopIo(_: *u32, _: std.Io) void {}
 
 const Machine = aegis.state.Machine(States, Events, .{ .initial = .idle, .terminal = &.{.open}, .edges = &.{.{ .from = .idle, .on = .start, .to = .open }} });
@@ -70,6 +73,9 @@ const made = .{
     .{ "handle.DenseSlotMap", Dense },
     .{ "handle.SecondaryMap", aegis.handle.SecondaryMap(Dense, u32) },
     .{ "input.Untrusted", aegis.input.Untrusted(u32) },
+    .{ "input.Refined", aegis.input.Refined(u32, isOdd) },
+    .{ "input.NonEmpty", aegis.input.NonEmpty(u8) },
+    .{ "input.Finite", aegis.input.Finite(f32) },
     .{ "err.PublicText", aegis.err.PublicText(12) },
     .{ "err.Context", aegis.err.Context(u8, 2) },
     .{ "err.Failure", aegis.err.Failure(error{Refused}, u8, 2) },

@@ -16,6 +16,7 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 - A keyed `handle.SlotPool(T, Tag, options)` is walked by `iterator` and `iteratorConst`, keeps what a predicate keeps with `retain`, and builds a value in its slot with `insertInPlace`, whose maker is given the key first. `handle.DenseSlotMap(T, Tag)` has `retain`, `insertInPlace` and `keys`, the keys beside `items`.
 - `handle.SlotOptions.compact`: a keyed pool's keys in 8 bytes, as an integer both ways (`raw`, `fromRaw`) and with an optional key of the same size. Such a key carries no instance: one of another pool of the same type and tag is not told apart.
 - `handle.IndexList(T, I)`, a list on a region whose positions are the type `I`, and `handle.IndexSet(I)`, a set of them. `handle.Index(Tag, Repr).Representation`.
+- `input.Refined(T, holds)`: a value a predicate was true for, checked by `init`, by `literal` at compile time or by an `Untrusted`'s `parse`. `input.NonEmpty(Item)` and `input.Finite(Float)` are two ready ones.
 
 ### Fixed
 

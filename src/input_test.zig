@@ -62,3 +62,42 @@ test "A9 parser error and cancellation release acquired resources and retain inp
     defer parsed.deinit();
     try t.expectEqualStrings(bytes, parsed.allocation);
 }
+
+const Text = input.Refined([]const u8, std.unicode.utf8ValidateSlice);
+
+test "a refined value is one its predicate held for, checked at init, at compile time or by an untrusted value's parse" {
+    try t.expectEqualStrings("m\u{e4}rz", (try Text.init("m\u{e4}rz")).get());
+    try t.expectError(error.Refused, Text.init("m\xe4rz"));
+    const fixed: Text = .literal("fixed");
+    try t.expectEqualStrings("fixed", fixed.get());
+    try t.expectEqual(@sizeOf([]const u8), @sizeOf(Text));
+    const Wire = input.Untrusted([]const u8);
+    try t.expectEqualStrings("ok", (try Wire.init("ok").parse({}, Text.parse)).get());
+    try t.expectError(error.Refused, Wire.init("\xff").parse({}, Text.parse));
+    // A mutable slice read off the wire is seen through a view to const, which is what is refined.
+    var buffer = [_]u8{ 'a', 'b' };
+    try t.expectEqualStrings("ab", (try input.Untrusted([]u8).init(&buffer).parse({}, Text.parse)).get());
+}
+
+test "text that is not empty and a float that is finite" {
+    const Name = input.NonEmpty(u8);
+    try t.expect(Name == input.NonEmpty(u8));
+    try t.expectError(error.Refused, Name.init(""));
+    try t.expectEqual(@as(u8, 'x'), (try Name.init("x")).get()[0]);
+    const Real = input.Finite(f64);
+    for ([_]f64{ std.math.nan(f64), std.math.inf(f64), -std.math.inf(f64) }) |value| try t.expectError(error.Refused, Real.init(value));
+    for ([_]f64{ 0, -0.0, std.math.floatMax(f64), std.math.floatTrueMin(f64) }) |value| try t.expectEqual(value, (try Real.init(value)).get());
+}
+
+test "a predicate over a struct of values refines the whole of it" {
+    const Span = struct {
+        from: u32,
+        to: u32,
+        fn ordered(span: @This()) bool {
+            return span.from <= span.to;
+        }
+    };
+    const Ordered = input.Refined(Span, Span.ordered);
+    try t.expectEqual(@as(u32, 2), (try Ordered.init(.{ .from = 1, .to = 2 })).get().to);
+    try t.expectError(error.Refused, Ordered.init(.{ .from = 3, .to = 2 }));
+}
