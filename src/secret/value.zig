@@ -159,16 +159,18 @@ inline fn split(comptime T: type, value: T, comptime ordered: bool) [if (@bitSiz
     if (comptime bits == 128) return .{ @truncate(pattern), @truncate(pattern >> 64) }; // safe: each keeps its own half
     return .{pattern};
 }
-/// One when `x` is zero: neither it nor its negation then has the top bit.
+/// One when `x` is zero: neither it nor its negation then has the top bit. The bit passes a barrier, here and
+/// in `borrow`, so what combines two of them combines registers and never two comparisons, which the
+/// optimizer may turn into a choice on one of them.
 inline fn isZero(comptime W: type, x: W) u32 {
     const seen = barrier(W, x);
-    return @as(u32, @truncate((seen | (0 -% seen)) >> (@bitSizeOf(W) - 1))) ^ 1; // safe: one bit is left
+    return barrier(u32, @truncate((seen | (0 -% seen)) >> (@bitSizeOf(W) - 1))) ^ 1; // safe: one bit is left
 }
 /// One when `x` is below `y`: the borrow of `x - y`, from the top bits alone.
 inline fn borrow(comptime W: type, x: W, y: W) u32 {
     const a = barrier(W, x);
     const b = barrier(W, y);
-    return @truncate(((~a & b) | (~(a ^ b) & (a -% b))) >> (@bitSizeOf(W) - 1)); // safe: one bit is left
+    return barrier(u32, @truncate(((~a & b) | (~(a ^ b) & (a -% b))) >> (@bitSizeOf(W) - 1))); // safe: one bit is left
 }
 /// Whether two integers of 8, 16, 32, 64 or 128 bits, signed or not, are equal.
 pub inline fn equalInt(comptime T: type, a: T, b: T) Choice {
