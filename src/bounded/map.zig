@@ -64,14 +64,23 @@ pub fn Map(comptime K: type, comptime V: type, comptime N: usize, comptime Conte
             const hash: u64 = self.aegis_context.hash(key);
             return @as(usize, @truncate(hash)) & mask;
         }
-        /// The slot that names `key`, or null.
-        fn find(self: *const Self, key: K) ?usize {
+        /// Where a search for `key` ends: the slot that names it, or the free one it would take.
+        fn seek(self: *const Self, key: K) usize {
             var slot = self.home(key);
             while (true) : (slot = (slot + 1) & mask) {
                 const place = self.aegis_table[slot];
-                if (place == N) return null;
-                if (self.aegis_context.eql(self.aegis_keys[place], key)) return slot;
+                if (place == N or self.aegis_context.eql(self.aegis_keys[place], key)) return slot;
             }
+        }
+        /// The slot that names `key`, or null.
+        fn find(self: *const Self, key: K) ?usize {
+            const slot = self.seek(key);
+            return if (self.aegis_table[slot] == N) null else slot;
+        }
+        /// The value of the entry `slot` names, or null where the slot is free.
+        fn at(self: *Self, slot: usize) ?*V {
+            const place = self.aegis_table[slot];
+            return if (place == N) null else &self.aegis_values[place];
         }
         /// The slot that names the entry at `place`.
         fn slotOf(self: *const Self, place: usize) usize {
@@ -79,11 +88,10 @@ pub fn Map(comptime K: type, comptime V: type, comptime N: usize, comptime Conte
             while (self.aegis_table[slot] != place) slot = (slot + 1) & mask;
             return slot;
         }
-        /// A place for a key that is not there, its value for the caller to write.
-        fn add(self: *Self, key: K) OverwriteError!*V {
+        /// A place for a key that is not there, named by the free slot its search ended at; its value is the
+        /// caller's to write.
+        fn add(self: *Self, slot: usize, key: K) OverwriteError!*V {
             if (self.aegis_used == N) return error.Full;
-            var slot = self.home(key);
-            while (self.aegis_table[slot] != N) slot = (slot + 1) & mask;
             const place = self.aegis_used;
             self.aegis_table[slot] = @intCast(place); // safe: below N, which a Place holds
             self.aegis_keys[place] = key;
@@ -121,44 +129,49 @@ pub fn Map(comptime K: type, comptime V: type, comptime N: usize, comptime Conte
         /// replace it, `overwrite`. A refusal leaves the map as it was.
         pub fn insert(self: *Self, key: K, value: V) InsertError!void {
             comptime copied(V, "insert", "insertFrom");
-            if (self.contains(key)) return error.AlreadyPresent;
-            (try self.add(key)).* = value;
+            const slot = self.seek(key);
+            if (self.at(slot) != null) return error.AlreadyPresent;
+            (try self.add(slot, key)).* = value;
         }
         /// `insert` by pointer: the value moves by its `moveInto` when `V` declares it, else by
         /// assignment; a refusal leaves it too as it was.
         pub fn insertFrom(self: *Self, key: K, value: *V) InsertError!void {
-            if (self.contains(key)) return error.AlreadyPresent;
-            move.into(V, value, try self.add(key));
+            const slot = self.seek(key);
+            if (self.at(slot) != null) return error.AlreadyPresent;
+            move.into(V, value, try self.add(slot, key));
         }
         /// Gives `key` this value whether or not it is there, and returns the one it had, else null.
         /// `Full` only for a new key.
         pub fn overwrite(self: *Self, key: K, value: V) OverwriteError!?V {
             comptime copied(V, "overwrite", "overwriteFrom");
-            if (self.get(key)) |held| {
+            const slot = self.seek(key);
+            if (self.at(slot)) |held| {
                 const displaced = held.*;
                 held.* = value;
                 return displaced;
             }
-            (try self.add(key)).* = value;
+            (try self.add(slot, key)).* = value;
             return null;
         }
         /// `overwrite` by pointer, for any `V`: the value `key` had moves to `displaced`, which otherwise
         /// stays as it was. Returns whether one did. `value` and `displaced` lie outside the map.
         pub fn overwriteFrom(self: *Self, key: K, value: *V, displaced: *V) OverwriteError!bool {
-            if (self.get(key)) |held| {
+            const slot = self.seek(key);
+            if (self.at(slot)) |held| {
                 move.into(V, held, displaced);
                 move.into(V, value, held);
                 return true;
             }
-            move.into(V, value, try self.add(key));
+            move.into(V, value, try self.add(slot, key));
             return false;
         }
         /// The value of `key`, which is `value` where the key was not there: a count that starts at zero is
         /// `(try counts.getOrInsert(key, 0)).* += 1`.
         pub fn getOrInsert(self: *Self, key: K, value: V) OverwriteError!*V {
             comptime copied(V, "getOrInsert", "insertFrom");
-            if (self.get(key)) |held| return held;
-            const added = try self.add(key);
+            const slot = self.seek(key);
+            if (self.at(slot)) |held| return held;
+            const added = try self.add(slot, key);
             added.* = value;
             return added;
         }
@@ -167,8 +180,7 @@ pub fn Map(comptime K: type, comptime V: type, comptime N: usize, comptime Conte
         }
         /// The value of `key`, or null. A removal ends the borrow.
         pub fn get(self: *Self, key: K) ?*V {
-            const slot = self.find(key) orelse return null;
-            return &self.aegis_values[self.aegis_table[slot]];
+            return self.at(self.seek(key));
         }
         pub fn getConst(self: *const Self, key: K) ?*const V {
             const slot = self.find(key) orelse return null;
@@ -236,8 +248,9 @@ pub fn Set(comptime K: type, comptime N: usize, comptime Context: type) type {
         }
         /// Puts `key` in, and returns whether it was not there before. `Full` only for a new key.
         pub fn insert(self: *Self, key: K) InsertError!bool {
-            if (self.aegis_map.contains(key)) return false;
-            _ = try self.aegis_map.add(key);
+            const slot = self.aegis_map.seek(key);
+            if (self.aegis_map.at(slot) != null) return false;
+            _ = try self.aegis_map.add(slot, key);
             return true;
         }
         /// Takes `key` out, and returns whether it was there.
