@@ -185,8 +185,8 @@ pub fn barrierWait(comptime wrapped: bool, io: Io, owner: if (wrapped) *a.Barrie
     const round = directArrive(io, owner) orelse return true;
     while (true) {
         const seen = owner.passed.load(.acquire);
-        if (roundOf(owner.arrivals.load(.acquire)) != round) return false;
-        while (owner.passed.load(.acquire) == seen) io.futexWaitUncancelable(u32, &owner.passed.raw, seen);
+        if (directOver(owner, round)) return false;
+        directPast(io, owner, seen);
     }
 }
 fn roundOf(arrivals: u64) u40 {
@@ -197,17 +197,26 @@ fn directArrive(io: Io, owner: *DirectBarrier) ?u40 {
     var seen = owner.arrivals.load(.monotonic);
     while (true) {
         const round = roundOf(seen);
-        const count = @as(u32, @as(u24, @truncate(seen))) + 1; // safe: the low 24 bits are the count
-        const completes = count == parties;
-        // safe: a count that does not complete the round is below 2^24
-        const next = if (completes) @as(u64, round +% 1) << 24 else (@as(u64, round) << 24) | @as(u24, @intCast(count));
-        seen = owner.arrivals.cmpxchgWeak(seen, next, .acq_rel, .monotonic) orelse {
-            if (!completes) return round;
-            _ = owner.passed.fetchAdd(1, .release);
-            io.futexWake(u32, &owner.passed.raw, std.math.maxInt(u32));
-            return null;
-        };
+        if (@as(u32, @as(u24, @truncate(seen))) + 1 == parties) { // safe: the low 24 bits are the count
+            seen = owner.arrivals.cmpxchgWeak(seen, @as(u64, round +% 1) << 24, .acq_rel, .monotonic) orelse {
+                _ = owner.passed.fetchAdd(1, .release);
+                io.futexWake(u32, &owner.passed.raw, std.math.maxInt(u32));
+                return null;
+            };
+        } else {
+            // The count stays below 2^24, so one more reaches nothing above it.
+            seen = owner.arrivals.cmpxchgWeak(seen, seen + 1, .acq_rel, .monotonic) orelse return round;
+        }
     }
+}
+fn directPast(io: Io, owner: *DirectBarrier, seen: u32) void {
+    while (true) {
+        if (owner.passed.load(.acquire) != seen) return;
+        io.futexWaitUncancelable(u32, &owner.passed.raw, seen);
+    }
+}
+fn directOver(owner: *DirectBarrier, round: u40) bool {
+    return roundOf(owner.arrivals.load(.acquire)) != round;
 }
 
 /// The locked bytes: what lies between the first page of a reservation and its last.

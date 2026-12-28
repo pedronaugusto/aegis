@@ -46,6 +46,14 @@ pub const Barrier = struct {
         fn count(self: Arrivals) u24 {
             return @truncate(@backingInt(self)); // safe: the count is the low 24 bits
         }
+        /// One arrival more in the same round; the count stays below 2^24, so nothing reaches the number.
+        fn plusOne(self: Arrivals) Arrivals {
+            return @fromBackingInt(@backingInt(self) + 1);
+        }
+        /// One arrival less in the same round, where there is one.
+        fn lessOne(self: Arrivals) Arrivals {
+            return @fromBackingInt(@backingInt(self) - 1);
+        }
     };
 
     /// The cell of a target with no 64-bit atomics: the operations of the atomic one this file uses, each a lock's
@@ -132,18 +140,18 @@ pub const Barrier = struct {
     fn arrive(self: *Barrier, io: Io) ?Round {
         const parties = self.aegis_parties.widen(u32);
         var seen = self.aegis_arrivals.load(.monotonic);
+        // Each exchange releases what this task wrote to the others, and acquires what those before it wrote.
         while (true) {
             const round = seen.round();
-            const count = @as(u32, seen.count()) + 1;
-            const completes = count == parties;
-            // safe: a count that does not complete the round is below 2^24, the most parties there are
-            const next: Arrivals = if (completes) .of(round +% 1, 0) else .of(round, @intCast(count));
-            // Release what this task wrote to the others, acquire what those before it wrote.
-            seen = self.aegis_arrivals.cmpxchgWeak(seen, next, .acq_rel, .monotonic) orelse {
-                if (!completes) return round;
-                self.aegis_passed.bump(io);
-                return null;
-            };
+            if (@as(u32, seen.count()) + 1 == parties) {
+                seen = self.aegis_arrivals.cmpxchgWeak(seen, .of(round +% 1, 0), .acq_rel, .monotonic) orelse {
+                    self.aegis_passed.bump(io);
+                    return null;
+                };
+            } else {
+                // The count stays below the parties, and those are 2^24 at the most.
+                seen = self.aegis_arrivals.cmpxchgWeak(seen, seen.plusOne(), .acq_rel, .monotonic) orelse return round;
+            }
         }
     }
 
@@ -158,7 +166,7 @@ pub const Barrier = struct {
         while (seen.round() == round) {
             // The round is open and holds this task's arrival, so the count is above zero.
             // Acquire on failure for a round found complete; an exchange asks no less for its success.
-            seen = self.aegis_arrivals.cmpxchgWeak(seen, .of(round, seen.count() - 1), .acquire, .acquire) orelse return true;
+            seen = self.aegis_arrivals.cmpxchgWeak(seen, seen.lessOne(), .acquire, .acquire) orelse return true;
         }
         return false;
     }
