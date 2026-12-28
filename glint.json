@@ -10,7 +10,7 @@
       "rules": [
         "P007"
       ],
-      "reason": "the system's virtual memory: reserving, committing, decommitting and releasing whole pages of one reservation through mmap, mprotect and NtAllocateVirtualMemory, each call asserting that its pages are whole and inside the reservation"
+      "reason": "the system's virtual memory: reserving, committing, locking, decommitting and releasing whole pages of one reservation through mmap, mprotect, mlock and NtAllocateVirtualMemory, each call asserting that its pages are whole and inside the reservation"
     },
     {
       "file": "src/view.zig",

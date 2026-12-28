@@ -251,6 +251,7 @@ const examples = [_][]const u8{
     "examples/usage.zig",
     "examples/secret.zig",
     "examples/secret_bytes.zig",
+    "examples/locked_memory.zig",
     "examples/choice.zig",
     "examples/timing.zig",
     "examples/guarded.zig",

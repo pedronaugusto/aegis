@@ -32,6 +32,7 @@ test {
     _ = @import("root.zig");
     _ = @import("secret/value_test.zig");
     _ = @import("secret/machine_test.zig");
+    _ = @import("testing/locked_memory_test.zig");
     _ = @import("testing/bounded_test.zig");
     _ = @import("testing/bounded_ends_test.zig");
     _ = @import("testing/bounded_map_test.zig");

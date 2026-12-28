@@ -9,6 +9,7 @@ pub const SelectError = value.SelectError;
 pub const equal = value.equal;
 pub const equalBytes = value.equalBytes;
 pub const compareUnsigned = value.compareUnsigned;
+pub const LockedMemory = @import("secret/LockedMemory.zig");
 const machine = @import("secret/machine.zig");
 pub const scrubStack = machine.scrubStack;
 pub const stackReach = machine.stackReach;

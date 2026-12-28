@@ -18,6 +18,7 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 - `handle.IndexList(T, I)`, a list on a region whose positions are the type `I`, and `handle.IndexSet(I)`, a set of them. `handle.Index(Tag, Repr).Representation`.
 - `input.Refined(T, holds)`: a value a predicate was true for, checked by `init`, by `literal` at compile time or by an `Untrusted`'s `parse`. `input.NonEmpty(Item)` and `input.Finite(Float)` are two ready ones.
 - `bounded.Map(K, V, N, Context)`, `bounded.Set(K, N, Context)` and `bounded.PriorityQueue(T, N, Context)`: at most `N` entries, in place, with no allocator, and `Full` past them.
+- `secret.LockedMemory`: pages for secrets, locked in RAM between two inaccessible ones and erased when they end, with `.undumped` to leave them out of core dumps where the system can. A system that cannot keep a promise does not compile it, and a lock refused is an error.
 
 ### Fixed
 

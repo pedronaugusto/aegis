@@ -4,8 +4,8 @@
 //! pages a later call is handed are whole and inside it is asserted in Debug, and the safe builds
 //! keep the language's own checks of what a call computes (the length past the committed end, and
 //! the page alignment of `@alignCast`), so in ReleaseSafe and ReleaseFast a region's growth is the
-//! code a hand-written owner compiles to (the parity contracts hold it to that). `Region` is its
-//! one caller.
+//! code a hand-written owner compiles to (the parity contracts hold it to that). `Region` grows on
+//! it, and `secret.LockedMemory` locks pages of it in RAM.
 const builtin = @import("builtin");
 const std = @import("std");
 const assert = @import("assert.zig");
@@ -85,6 +85,49 @@ pub fn decommit(committed: []u8, keep: usize) bool {
     _ = posix.mmap(memory.ptr, memory.len, .{}, flags, -1, 0) catch return false;
     return true;
 }
+
+pub const LockError = error{ LockedMemoryLimitExceeded, PermissionDenied, SystemResources, Unexpected };
+
+/// Keeps committed pages in RAM, never written to swap, until they are released or `unlock`ed. On a
+/// refusal none is locked. A target without `mlock` or `VirtualLock` does not call it.
+pub fn lock(memory: Pages) LockError!void {
+    if (builtin.target.os.tag == .windows) {
+        if (VirtualLock(memory.ptr, memory.len) != .FALSE) return;
+        return switch (windows.GetLastError()) {
+            .WORKING_SET_QUOTA, .NOT_ENOUGH_QUOTA => error.LockedMemoryLimitExceeded,
+            .ACCESS_DENIED, .PRIVILEGE_NOT_HELD => error.PermissionDenied,
+            .NOT_ENOUGH_MEMORY, .NO_SYSTEM_RESOURCES, .COMMITMENT_LIMIT => error.SystemResources,
+            else => |err| windows.unexpectedError(err),
+        };
+    }
+    std.process.lockMemory(memory, .{}) catch |err| switch (err) {
+        error.UnsupportedOperation => assert.never("this target's mlock is declared"),
+        else => |refusal| return refusal,
+    };
+}
+
+/// Lets go of a `lock` before a release. `munmap` drops a mapping's locks itself (POSIX, mmap's
+/// and mlock's rationale), so only Windows is asked, whose answer changes nothing: the pages go next.
+pub fn unlock(memory: Pages) void {
+    if (builtin.target.os.tag == .windows) _ = VirtualUnlock(memory.ptr, memory.len);
+}
+
+/// The advice that leaves pages out of a core dump, where the system has one.
+const dump_advice: ?u32 = switch (builtin.target.os.tag) {
+    .linux => posix.MADV.DONTDUMP,
+    .freebsd, .dragonfly => posix.MADV.NOCORE,
+    else => null,
+};
+pub const can_exclude_from_dumps = dump_advice != null;
+
+/// Leaves committed pages out of any core dump of the process.
+pub fn excludeFromDumps(memory: Pages) error{DumpExclusionRefused}!void {
+    posix.madvise(memory.ptr, memory.len, dump_advice.?) catch return error.DumpExclusionRefused;
+}
+
+// kernel32's, declared as the system documents them, called only from this file.
+extern "kernel32" fn VirtualLock(*anyopaque, windows.SIZE_T) callconv(.winapi) windows.BOOL;
+extern "kernel32" fn VirtualUnlock(*anyopaque, windows.SIZE_T) callconv(.winapi) windows.BOOL;
 
 /// Private, anonymous, and charged to nobody until committed, where the system has the flag.
 const reservation: posix.MAP = flags: {
