@@ -216,7 +216,8 @@ fn Watched(comptime T: type, comptime with_io: bool, comptime cleanup: if (with_
         /// promises: on its error the block is erased and freed, without `cleanup`.
         pub fn createInPlace(gpa: std.mem.Allocator, context: anytype, comptime init_fn: anytype) CreateInPlaceError(init_fn)!Self {
             const Return = @typeInfo(@TypeOf(init_fn)).@"fn".return_type.?;
-            const Context = @TypeOf(context);
+            // The type init_fn names, so a literal context takes it here as in a direct call.
+            const Context = @typeInfo(@TypeOf(init_fn)).@"fn".param_types[0] orelse @TypeOf(context);
             const memory = try Memory.createInPlace(gpa, context, struct {
                 fn build(given: Context, cell: *Cell) Return {
                     cell.count = .init(1);

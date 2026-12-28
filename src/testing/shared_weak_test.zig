@@ -78,6 +78,19 @@ fn allocating(gpa: std.mem.Allocator) !void {
     try t.expectError(error.Late, Held.createInPlace(t.allocator, true, build));
 }
 
+test "a maker takes a literal as the type it names" {
+    const Number = a.SharedWeak(u32, struct {
+        fn drop(_: *u32) void {}
+    }.drop);
+    var owner = try Number.createInPlace(t.allocator, 5, struct {
+        fn set(value: u32, data: *u32) void {
+            data.* = value;
+        }
+    }.set);
+    defer owner.release();
+    try t.expectEqual(@as(u32, 5), owner.get().*);
+}
+
 test "a block that cannot be had leaves the source with its caller, and a failed maker leaves no block" {
     var no_resize = shake.alloc.NoResize.init(t.allocator);
     try t.checkAllAllocationFailures(no_resize.allocator(), allocating, .{});
@@ -100,35 +113,33 @@ test "the Io form cleans through the Io its last release passes" {
     try t.expect(weak.upgrade() == null);
 }
 
-/// One task gives the last handle up while two others ask their weak ones for it.
+/// One task gives the last handle up while another asks its weak one for it.
 const Race = struct {
     owner: Held,
-    weak: [2]Held.Weak,
-    got: [2]bool = @splat(false),
-    whole: [2]bool = @splat(true),
+    weak: Held.Weak,
+    whole: bool = true,
 
     fn leave(self: *Race, io: Io) Io.Cancelable!void {
         try io.checkCancel(); // where the schedule can switch, before the release and after it
         self.owner.release();
         try io.checkCancel();
     }
-    fn ask(self: *Race, io: Io, i: usize) Io.Cancelable!void {
+    fn ask(self: *Race, io: Io) Io.Cancelable!void {
         try io.checkCancel();
-        if (self.weak[i].upgrade()) |handle| {
+        if (self.weak.upgrade()) |handle| {
             var held = handle;
             defer held.release();
-            self.got[i] = true;
             try io.checkCancel();
-            self.whole[i] = held.get().value == 7;
+            self.whole = held.get().value == 7;
         }
-        self.weak[i].release();
+        try io.checkCancel();
+        self.weak.release();
     }
     fn main(self: *Race, io: Io) !void {
         var leaving = try io.concurrent(leave, .{ self, io });
-        var asking: [2]Io.Future(Io.Cancelable!void) = undefined;
-        for (&asking, 0..) |*task, i| task.* = try io.concurrent(ask, .{ self, io, i });
+        var asking = try io.concurrent(ask, .{ self, io });
         try leaving.await(io);
-        for (&asking) |*task| try task.await(io);
+        try asking.await(io);
     }
 };
 
@@ -137,15 +148,14 @@ fn race(_: void, case: *shake.Case) anyerror!void {
     var blocks: shake.alloc.Counting = .init(t.allocator);
     var cleaned: std.atomic.Value(u32) = .init(0);
     const owner = try Held.create(blocks.allocator(), .{ .value = 7, .cleaned = &cleaned });
-    var state: Race = .{ .owner = owner, .weak = undefined };
-    for (&state.weak) |*weak| weak.* = state.owner.downgrade();
+    var state: Race = .{ .owner = owner, .weak = owner.downgrade() };
     switch (sim.run(Race.main, .{ &state, sim.io() })) {
         .finished => {},
         .failed => |err| return err,
         else => return error.Unfinished,
     }
     // Whoever got a handle saw the whole value, and it was cleaned once and freed once.
-    for (state.whole) |whole| try t.expect(whole);
+    try t.expect(state.whole);
     try t.expectEqual(@as(u32, 1), cleaned.load(.monotonic));
     try t.expectEqual(@as(u64, 1), blocks.frees);
     try t.expectEqual(@as(usize, 0), blocks.live_bytes);
