@@ -157,7 +157,8 @@ pub const Barrier = struct {
         var seen = self.aegis_arrivals.load(.acquire);
         while (seen.round() == round) {
             // The round is open and holds this task's arrival, so the count is above zero.
-            seen = self.aegis_arrivals.cmpxchgWeak(seen, .of(round, seen.count() - 1), .monotonic, .acquire) orelse return true;
+            // Acquire on failure for a round found complete; an exchange asks no less for its success.
+            seen = self.aegis_arrivals.cmpxchgWeak(seen, .of(round, seen.count() - 1), .acquire, .acquire) orelse return true;
         }
         return false;
     }
