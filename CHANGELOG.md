@@ -7,6 +7,7 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 ### Breaking
 
 - `int.Ranged(Repr, min, max)` declares `format` and `parse`, where it had neither. Generic code that asks a type for a `format` (`@hasDecl(T, "format")`) before it looks at `aegis_scalar` finds one now, and writes the value as text where it wrote a number: ask for `aegis_scalar` first. In a format string `{}` and `{d}` print what they did, and `{f}` prints the number.
+- The private field `handle.DenseSlotMap(T, Tag).aegis_primary` is a pool of another type, whose options have `compact`.
 
 ### Changed
 
