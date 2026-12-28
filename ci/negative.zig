@@ -405,6 +405,111 @@ const cases = [_]Case{
     \\    _ = parts.Block(struct { shared: Shared });
     \\}
     },
+    .{ .name = "range_convert_apart", .message = "share no value", .source =
+    \\const a = @import("aegis");
+    \\export fn bad() void {
+    \\    _ = a.int.Ranged(u8, 1, 2).literal(1).convert(a.int.Ranged(u8, 5, 6));
+    \\}
+    },
+    .{ .name = "range_clamp_float", .message = "clamp takes an integer, not comptime_float", .source =
+    \\const a = @import("aegis");
+    \\export fn bad() void {
+    \\    _ = a.int.Ranged(u8, 1, 9).clamp(1.5);
+    \\}
+    },
+    .{ .name = "barrier_of_none", .message = "0 is outside the range 1 to 16777216", .source =
+    \\const a = @import("aegis");
+    \\export fn bad() void {
+    \\    _ = a.Barrier.init(.literal(0));
+    \\}
+    },
+    .{ .name = "compact_generation_missing", .message = "a compact key has a generation", .source =
+    \\const a = @import("aegis");
+    \\export fn bad() usize {
+    \\    return @sizeOf(a.handle.SlotPool(u64, struct {}, .{ .compact = true }));
+    \\}
+    },
+    .{ .name = "compact_generation_width", .message = "its generation leaves room for a position", .source =
+    \\const a = @import("aegis");
+    \\export fn bad() usize {
+    \\    return @sizeOf(a.handle.SlotPool(u64, struct {}, .{ .generation = u64, .compact = true }).Key);
+    \\}
+    },
+    .{ .name = "index_list_position", .message = "IndexList is indexed by a handle.Index, not by u32", .source =
+    \\const a = @import("aegis");
+    \\export fn bad() usize {
+    \\    return @sizeOf(a.handle.IndexList(u64, u32));
+    \\}
+    },
+    .{ .name = "insert_by_value_refuses_moveInto", .message = "declares moveInto: use insertFrom", .source =
+    \\const a = @import("aegis");
+    \\const Charge = a.bounded.Budget(u32).Reservation;
+    \\export fn bad(list: *a.bounded.Array(Charge, 2), charge: *Charge) void {
+    \\    list.insert(0, charge.*) catch return;
+    \\}
+    },
+    .{ .name = "zero_map", .message = "map capacity must be nonzero", .source =
+    \\const std = @import("std");
+    \\const a = @import("aegis");
+    \\export fn bad() usize {
+    \\    return @sizeOf(a.bounded.Map(u8, u8, 0, std.hash_map.AutoContext(u8)));
+    \\}
+    },
+    .{ .name = "map_key_moves", .message = "bounded: a key is copied", .source =
+    \\const std = @import("std");
+    \\const a = @import("aegis");
+    \\const Charge = a.bounded.Budget(u32).Reservation;
+    \\export fn bad() usize {
+    \\    return @sizeOf(a.bounded.Map(Charge, u8, 4, std.hash_map.AutoContext(u8)));
+    \\}
+    },
+    .{ .name = "map_context_state", .message = "made by initContext(context)", .source =
+    \\const a = @import("aegis");
+    \\const Seeded = struct {
+    \\    seed: u64,
+    \\    pub fn hash(self: Seeded, key: u8) u64 {
+    \\        return self.seed ^ key;
+    \\    }
+    \\    pub fn eql(_: Seeded, x: u8, y: u8) bool {
+    \\        return x == y;
+    \\    }
+    \\};
+    \\export fn bad() usize {
+    \\    const map: a.bounded.Map(u8, u8, 4, Seeded) = .init;
+    \\    return map.len();
+    \\}
+    },
+    .{ .name = "refined_mutable", .message = "hold a pointer to const", .source =
+    \\const a = @import("aegis");
+    \\fn holds(_: []u8) bool {
+    \\    return true;
+    \\}
+    \\export fn bad() usize {
+    \\    return @sizeOf(a.input.Refined([]u8, holds));
+    \\}
+    },
+    .{ .name = "refined_error_union", .message = "hold a pointer to const", .source =
+    \\const a = @import("aegis");
+    \\const Read = error{Bad}![]u8;
+    \\fn holds(_: Read) bool {
+    \\    return true;
+    \\}
+    \\export fn bad() usize {
+    \\    return @sizeOf(a.input.Refined(Read, holds));
+    \\}
+    },
+    .{ .name = "refined_literal", .message = "the literal is refused by the predicate of", .source =
+    \\const a = @import("aegis");
+    \\export fn bad() void {
+    \\    _ = a.input.NonEmpty(u8).literal("");
+    \\}
+    },
+    .{ .name = "finite_integer", .message = "Finite takes a float type, not u8", .source =
+    \\const a = @import("aegis");
+    \\export fn bad() usize {
+    \\    return @sizeOf(a.input.Finite(u8));
+    \\}
+    },
 };
 
 pub fn main(init: std.process.Init) !void {
