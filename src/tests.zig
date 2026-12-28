@@ -42,6 +42,7 @@ test {
     _ = @import("testing/foundations_test.zig");
     _ = @import("testing/abi_test.zig");
     _ = @import("testing/gaps_test.zig");
+    _ = @import("testing/shared_weak_test.zig");
     _ = @import("testing/rounds_test.zig");
     _ = @import("testing/text_test.zig");
     _ = @import("units.zig");

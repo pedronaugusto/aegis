@@ -45,6 +45,10 @@ pub const Atomic = sync.Atomic;
 pub const Shared = sync.Shared;
 /// `Shared` whose last `release(io)` runs a cleanup that takes the `Io`, as `own.OwnedIo` does.
 pub const SharedIo = sync.SharedIo;
+/// `Shared` with weak handles, which name the value without keeping it alive.
+pub const SharedWeak = sync.SharedWeak;
+/// `SharedWeak` whose last `release(io)` runs a cleanup that takes the `Io`.
+pub const SharedWeakIo = sync.SharedWeakIo;
 /// Explicit logical-task initializer stack; zero-sized in release.
 pub const InitContext = sync.InitContext;
 /// Comptime partial rank relation with Debug logical-task diagnostics.

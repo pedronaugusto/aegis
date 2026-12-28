@@ -57,6 +57,8 @@ const made = .{
     .{ "own.Owned", aegis.own.Owned(u32, noop) },
     .{ "own.OwnedIo", aegis.own.OwnedIo(u32, noopIo) },
     .{ "SharedIo", aegis.SharedIo(u32, noopIo) },
+    .{ "SharedWeak", aegis.SharedWeak(u32, noop) },
+    .{ "SharedWeakIo", aegis.SharedWeakIo(u32, noopIo) },
     .{ "own.Unowned", aegis.own.Unowned(std.Io.File) },
     .{ "state.Edge", aegis.state.Edge(States, Events) },
     .{ "state.Spec", aegis.state.Spec(States, Events) },
@@ -126,6 +128,7 @@ test "every public type function, made at a representative parameter, compiles e
     inline for (.{ "value", "deinit" }) |m| _ = &@field(RCap, m);
     r(aegis.Guarded(u32).Handoff);
     r(aegis.Region.Tail(u32));
+    r(aegis.SharedWeak(u32, noop).Weak);
     r(aegis.Pulse);
 }
 

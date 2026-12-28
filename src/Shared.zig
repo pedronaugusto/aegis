@@ -156,3 +156,159 @@ fn Counted(comptime T: type, comptime with_io: bool, comptime cleanup: if (with_
         }
     };
 }
+
+/// `Shared` with weak handles: a `Weak` names the value without keeping it alive, and gives a handle to it
+/// for as long as one is held elsewhere. For a cache's entry or a child's link to its parent, which as a
+/// `Shared` would keep each other alive for good.
+///
+/// It is a type of its own because the block holds a second count: the last `release` cleans the value, and
+/// the block's memory goes back once the last weak handle has gone too. Everything else is `Shared`'s.
+pub fn SharedWeak(comptime T: type, comptime cleanup: fn (*T) void) type {
+    return Watched(T, false, cleanup);
+}
+
+/// `SharedWeak` for a value released through `Io`: the last `release(io)` runs `cleanup(&value, io)`, as
+/// `SharedIo`'s does. A weak handle takes no `Io`, since giving it up cleans nothing.
+pub fn SharedWeakIo(comptime T: type, comptime cleanup: fn (*T, std.Io) void) type {
+    return Watched(T, true, cleanup);
+}
+
+fn Watched(comptime T: type, comptime with_io: bool, comptime cleanup: if (with_io) fn (*T, std.Io) void else fn (*T) void) type {
+    return struct {
+        const Self = @This();
+        const Cell = struct {
+            /// Private: handles that own the value; once zero, never raised again.
+            count: std.atomic.Value(usize) = .init(1),
+            /// Private: the value, alive while `count` is above zero.
+            data: T,
+        };
+        /// The block, counted by the weak handles and by the owning ones as one: the last of those cleans the
+        /// value and then gives that one up, so the cell outlives every look at `count`.
+        const Memory = Counted(Cell, false, untouched);
+        fn untouched(_: *Cell) void {}
+
+        /// The pointer handed out: mutable only for a type that locks itself.
+        pub const Ref = interior.Handout(T);
+        /// Past this many handles `retain` and `upgrade` fail stop: the count is never wrapped.
+        pub const maximum_handles = Memory.maximum_handles;
+        /// Private: the block. Every owning handle holds this same one, and only the last releases it.
+        aegis_memory: Memory,
+        /// Private: Debug-only exactly-once witness for this handle value.
+        aegis_live: if (diagnostics) bool else void = if (diagnostics) true else {},
+
+        /// A new block holding `value`, with one handle and no weak one.
+        pub fn create(gpa: std.mem.Allocator, value: T) std.mem.Allocator.Error!Self {
+            return .{ .aegis_memory = try Memory.create(gpa, .{ .data = value }) };
+        }
+        /// A new block that takes the payload from `source`, as `Shared.createFrom` does.
+        pub fn createFrom(gpa: std.mem.Allocator, source: *T) std.mem.Allocator.Error!Self {
+            return createInPlace(gpa, source, struct {
+                fn take(from: *T, data: *T) void {
+                    move.into(T, from, data);
+                }
+            }.take);
+        }
+        /// What `createInPlace` fails with: `init_fn`'s errors, or the block's allocation.
+        pub fn CreateInPlaceError(comptime init_fn: anytype) type {
+            return Memory.CreateInPlaceError(init_fn);
+        }
+        /// A new block whose value `init_fn(context, &value)` builds in place, with `Shared.createInPlace`'s
+        /// promises: on its error the block is erased and freed, without `cleanup`.
+        pub fn createInPlace(gpa: std.mem.Allocator, context: anytype, comptime init_fn: anytype) CreateInPlaceError(init_fn)!Self {
+            const Return = @typeInfo(@TypeOf(init_fn)).@"fn".return_type.?;
+            const Context = @TypeOf(context);
+            const memory = try Memory.createInPlace(gpa, context, struct {
+                fn build(given: Context, cell: *Cell) Return {
+                    cell.count = .init(1);
+                    return init_fn(given, &cell.data);
+                }
+            }.build);
+            return .{ .aegis_memory = memory };
+        }
+
+        fn cellOf(memory: *const Memory) *Cell {
+            return &memory.aegis_block.data;
+        }
+
+        /// Another handle to the same value. Release both.
+        pub fn retain(self: *const Self) Self {
+            if (diagnostics) std.debug.assert(self.aegis_live);
+            const before = cellOf(&self.aegis_memory).count.fetchAdd(1, .monotonic);
+            if (before >= maximum_handles) @panic("shared owner handle count overflow");
+            return .{ .aegis_memory = self.aegis_memory };
+        }
+        /// The value, for as long as this handle is held.
+        pub fn get(self: *const Self) Ref {
+            if (diagnostics) std.debug.assert(self.aegis_live);
+            return &cellOf(&self.aegis_memory).data;
+        }
+        /// A weak handle to the value. This one stays held.
+        pub fn downgrade(self: *const Self) Weak {
+            if (diagnostics) std.debug.assert(self.aegis_live);
+            return .{ .aegis_memory = self.aegis_memory.retain() };
+        }
+
+        /// Gives this handle up; the last one runs cleanup, after which no weak handle gives one again.
+        /// `SharedWeakIo`'s takes the `Io` its cleanup runs on: `release(io)`.
+        pub const release = if (with_io) releaseIo else releasePlain;
+        fn releasePlain(self: *Self) void {
+            if (!self.last()) return;
+            cleanup(&cellOf(&self.aegis_memory).data);
+            self.aegis_memory.release();
+        }
+        fn releaseIo(self: *Self, io: std.Io) void {
+            if (!self.last()) return;
+            cleanup(&cellOf(&self.aegis_memory).data, io);
+            self.aegis_memory.release();
+        }
+        /// Gives this handle up as `Shared.releaseInto` does: the last one moves the payload to `out`, runs no
+        /// cleanup and returns true. A payload moved by assignment leaves its bytes in the block, which here
+        /// stays until the last weak handle goes.
+        pub fn releaseInto(self: *Self, out: *T) bool {
+            if (!self.last()) return false;
+            move.into(T, &cellOf(&self.aegis_memory).data, out);
+            self.aegis_memory.release();
+            return true;
+        }
+        /// Consumes this handle: whether it was the last, whose caller then ends the value.
+        inline fn last(self: *Self) bool {
+            if (diagnostics) {
+                std.debug.assert(self.aegis_live);
+                self.aegis_live = false;
+            }
+            const count = &cellOf(&self.aegis_memory).count;
+            if (count.fetchSub(1, .release) != 1) return false;
+            // Acquire what every earlier release published before the value is cleaned or moved out.
+            _ = count.load(.acquire);
+            return true;
+        }
+
+        /// Names the value and keeps only its memory. Given up once, by `release`.
+        pub const Weak = struct {
+            /// Private: one count of the block.
+            aegis_memory: Memory,
+
+            /// A handle to the value, or null once the last one was given up. Release it like any other. A
+            /// value being cleaned is never handed out.
+            pub fn upgrade(self: *const Weak) ?Self {
+                if (diagnostics) std.debug.assert(self.aegis_memory.aegis_live);
+                const count = &cellOf(&self.aegis_memory).count;
+                var seen = count.load(.monotonic);
+                while (seen != 0) {
+                    if (seen >= maximum_handles) @panic("shared owner handle count overflow");
+                    seen = count.cmpxchgWeak(seen, seen + 1, .acquire, .monotonic) orelse return .{ .aegis_memory = self.aegis_memory };
+                }
+                return null;
+            }
+            /// Another weak handle. Release both.
+            pub fn retain(self: *const Weak) Weak {
+                return .{ .aegis_memory = self.aegis_memory.retain() };
+            }
+            /// Gives this weak handle up. The value is not touched; the block's memory goes back with the last
+            /// handle of either kind.
+            pub fn release(self: *Weak) void {
+                self.aegis_memory.release();
+            }
+        };
+    };
+}

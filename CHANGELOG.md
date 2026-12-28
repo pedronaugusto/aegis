@@ -20,6 +20,7 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 - `bounded.Map(K, V, N, Context)`, `bounded.Set(K, N, Context)` and `bounded.PriorityQueue(T, N, Context)`: at most `N` entries, in place, with no allocator, and `Full` past them.
 - `secret.LockedMemory`: pages for secrets, locked in RAM between two inaccessible ones and erased when they end, with `.undumped` to leave them out of core dumps where the system can. A system that cannot keep a promise does not compile it, and a lock refused is an error.
 - `secret.equalInt(T, a, b)` and `secret.compareInt(T, a, b)`, for signed and unsigned integers of 8, 16, 32, 64 and 128 bits; `secret.Choice.swapInt` and `swapBytes`, which exchange two values or none; and `secret.Choice.selectInt` for 128-bit integers.
+- `SharedWeak(T, cleanup)` and `SharedWeakIo(T, cleanup)`: `Shared` with weak handles, `downgrade` to make one and `upgrade` to get a handle back, or null once the value was cleaned. `Shared` keeps its one count.
 
 ### Fixed
 

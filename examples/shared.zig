@@ -10,6 +10,8 @@ fn forget(certificate: *Certificate) void {
 }
 
 const Held = aegis.Shared(Certificate, forget);
+/// The same, for a value a cache names too: the cache's handle is weak and keeps nothing alive.
+const Cached = aegis.SharedWeak(Certificate, forget);
 
 pub fn main(init: std.process.Init) !void {
     var cleaned = false;
@@ -26,4 +28,14 @@ pub fn main(init: std.process.Init) !void {
     var renewed = try Held.create(init.gpa, .{ .serial = 8, .cleaned = &cleaned });
     var last: Certificate = undefined;
     aegis.assert.invariant(renewed.releaseInto(&last) and last.serial == 8 and !cleaned, "the certificate is the caller's now");
+
+    cleaned = false;
+    var used = try Cached.create(init.gpa, .{ .serial = 9, .cleaned = &cleaned });
+    var cached = used.downgrade();
+    defer cached.release();
+    var found = cached.upgrade().?; // a handle like any other, while one is held
+    used.release();
+    aegis.assert.invariant(found.get().serial == 9 and !cleaned, "the one the cache gave holds it");
+    found.release();
+    aegis.assert.invariant(cleaned and cached.upgrade() == null, "gone, and the cache says so");
 }
