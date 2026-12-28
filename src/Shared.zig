@@ -253,35 +253,37 @@ fn Watched(comptime T: type, comptime with_io: bool, comptime cleanup: if (with_
         /// `SharedWeakIo`'s takes the `Io` its cleanup runs on: `release(io)`.
         pub const release = if (with_io) releaseIo else releasePlain;
         fn releasePlain(self: *Self) void {
-            if (!self.last()) return;
-            cleanup(&cellOf(&self.aegis_memory).data);
-            self.aegis_memory.release();
+            var memory = self.last() orelse return;
+            cleanup(&cellOf(&memory).data);
+            memory.release();
         }
         fn releaseIo(self: *Self, io: std.Io) void {
-            if (!self.last()) return;
-            cleanup(&cellOf(&self.aegis_memory).data, io);
-            self.aegis_memory.release();
+            var memory = self.last() orelse return;
+            cleanup(&cellOf(&memory).data, io);
+            memory.release();
         }
         /// Gives this handle up as `Shared.releaseInto` does: the last one moves the payload to `out`, runs no
         /// cleanup and returns true. A payload moved by assignment leaves its bytes in the block, which here
         /// stays until the last weak handle goes.
         pub fn releaseInto(self: *Self, out: *T) bool {
-            if (!self.last()) return false;
-            move.into(T, &cellOf(&self.aegis_memory).data, out);
-            self.aegis_memory.release();
+            var memory = self.last() orelse return false;
+            move.into(T, &cellOf(&memory).data, out);
+            memory.release();
             return true;
         }
-        /// Consumes this handle: whether it was the last, whose caller then ends the value.
-        inline fn last(self: *Self) bool {
+        /// Consumes this handle: the block when it was the last, whose caller ends the value and then
+        /// releases the block.
+        inline fn last(self: *Self) ?Memory {
             if (diagnostics) {
                 std.debug.assert(self.aegis_live);
                 self.aegis_live = false;
             }
-            const count = &cellOf(&self.aegis_memory).count;
-            if (count.fetchSub(1, .release) != 1) return false;
+            const memory = self.aegis_memory;
+            const count = &cellOf(&memory).count;
+            if (count.fetchSub(1, .release) != 1) return null;
             // Acquire what every earlier release published before the value is cleaned or moved out.
             _ = count.load(.acquire);
-            return true;
+            return memory;
         }
 
         /// Names the value and keeps only its memory. Given up once, by `release`.
@@ -293,11 +295,12 @@ fn Watched(comptime T: type, comptime with_io: bool, comptime cleanup: if (with_
             /// value being cleaned is never handed out.
             pub fn upgrade(self: *const Weak) ?Self {
                 if (diagnostics) std.debug.assert(self.aegis_memory.aegis_live);
-                const count = &cellOf(&self.aegis_memory).count;
+                const memory = self.aegis_memory;
+                const count = &cellOf(&memory).count;
                 var seen = count.load(.monotonic);
                 while (seen != 0) {
                     if (seen >= maximum_handles) @panic("shared owner handle count overflow");
-                    seen = count.cmpxchgWeak(seen, seen + 1, .acquire, .monotonic) orelse return .{ .aegis_memory = self.aegis_memory };
+                    seen = count.cmpxchgWeak(seen, seen + 1, .acquire, .monotonic) orelse return .{ .aegis_memory = memory };
                 }
                 return null;
             }
