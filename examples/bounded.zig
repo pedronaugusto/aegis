@@ -16,6 +16,10 @@ pub fn main() !void {
     aegis.assert.invariant(outgoing.overwrite(.{ .id = 3, .len = 300 }).?.id == 1, "the oldest made room");
     const sent = outgoing.pop().?;
     aegis.assert.invariant(sent.id == 2, "first in, first out");
+    // A frame that could not be sent goes back in front of the others.
+    try outgoing.pushFront(sent);
+    var waiting = outgoing.constIterator();
+    aegis.assert.invariant(waiting.next().?.id == 2 and waiting.next().?.id == 3, "next out, then the rest in order");
 
     // Bytes in flight: an allocation is charged before it is made, released if it fails,
     // consumed once it succeeds.
@@ -37,4 +41,7 @@ pub fn main() !void {
     defer ids.deinit(forget);
     for (0..4) |i| try ids.append(@intCast(i));
     aegis.assert.invariant(ids.isFull() and ids.items()[3] == 3, "four in four");
+    // Out of the middle: `remove` keeps the order, `swapRemove` moves only the last one.
+    const second = try ids.remove(1);
+    aegis.assert.invariant(second == 1 and try ids.swapRemove(0) == 0 and ids.items()[0] == 3, "3 and 2 are left");
 }

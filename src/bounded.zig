@@ -3,6 +3,7 @@ const std = @import("std");
 const assert = @import("assert.zig");
 const builtin = @import("builtin");
 const move = @import("move.zig");
+const prefix = @import("bounded/prefix.zig");
 const diagnostics = builtin.optimize == .debug;
 
 /// The value forms copy what they take and return, which breaks what a type with a move of its own
@@ -13,7 +14,8 @@ fn copied(comptime T: type, comptime form: []const u8, comptime by_pointer: []co
 
 /// Initialized prefix. `append` and `pop` copy a value in and out; `appendFrom` and `popInto` move one from
 /// and to the caller's storage, for any `T`, and are the only ones for a `T` that declares `moveInto`. A
-/// refused `appendFrom` leaves the caller's value with it.
+/// refused `appendFrom` leaves the caller's value with it. `insert`, `remove` and `swapRemove` work at any
+/// index, each with its pointer form.
 pub fn Array(comptime T: type, comptime N: usize) type {
     return struct {
         const Self = @This();
@@ -93,6 +95,68 @@ pub fn Array(comptime T: type, comptime N: usize) type {
             self.aegis_used -= 1;
             move.into(T, &self.aegis_storage[self.aegis_used], destination);
         }
+        pub const InsertError = error{ OutOfBounds, Full };
+        /// Copies `value` in before the entry at `index`, or after the last one where `index` is `len()`, and
+        /// moves what follows up by one. A refusal leaves the array as it was.
+        pub fn insert(self: *Self, index: usize, value: T) InsertError!void {
+            comptime copied(T, "insert", "insertFrom");
+            if (index > self.aegis_used) return error.OutOfBounds;
+            if (self.isFull()) return error.Full;
+            const storage: []T = &self.aegis_storage;
+            prefix.open(T, storage, self.aegis_used, index);
+            storage[index] = value;
+            self.aegis_used += 1;
+        }
+        /// `insert` by pointer, as `appendFrom` moves; a refusal leaves `value` too as it was. `value` lies
+        /// outside the array's storage.
+        pub fn insertFrom(self: *Self, index: usize, value: *T) InsertError!void {
+            if (index > self.aegis_used) return error.OutOfBounds;
+            if (self.isFull()) return error.Full;
+            const storage: []T = &self.aegis_storage;
+            prefix.open(T, storage, self.aegis_used, index);
+            move.into(T, value, &storage[index]);
+            self.aegis_used += 1;
+        }
+        /// Takes the entry at `index` out and moves what follows down by one, so the order is kept.
+        pub fn remove(self: *Self, index: usize) AtError!T {
+            comptime copied(T, "remove", "removeInto");
+            const value = (try self.at(index)).*;
+            prefix.close(T, &self.aegis_storage, self.aegis_used, index);
+            self.aegis_used -= 1;
+            return value;
+        }
+        /// `remove` to `destination`, as `appendFrom` moves; a refusal leaves `destination` as it was.
+        pub fn removeInto(self: *Self, index: usize, destination: *T) AtError!void {
+            move.into(T, try self.at(index), destination);
+            prefix.close(T, &self.aegis_storage, self.aegis_used, index);
+            self.aegis_used -= 1;
+        }
+        /// Takes the entry at `index` out and puts the last one in its place: one move, whatever the
+        /// length, and the order is not kept.
+        pub fn swapRemove(self: *Self, index: usize) AtError!T {
+            comptime copied(T, "swapRemove", "swapRemoveInto");
+            const hole = try self.at(index);
+            const value = hole.*;
+            const storage: []T = &self.aegis_storage;
+            hole.* = storage[self.aegis_used - 1];
+            self.aegis_used -= 1;
+            return value;
+        }
+        /// `swapRemove` to `destination`, as `appendFrom` moves; a refusal leaves `destination` as it was.
+        pub fn swapRemoveInto(self: *Self, index: usize, destination: *T) AtError!void {
+            const hole = try self.at(index);
+            move.into(T, hole, destination);
+            const storage: []T = &self.aegis_storage;
+            self.aegis_used -= 1;
+            if (index != self.aegis_used) move.into(T, &storage[self.aegis_used], hole);
+        }
+        /// Keeps the first `new_len` entries and cleans the rest, first to last. `OutOfBounds` for more
+        /// than there are: a list never grows by it.
+        pub fn truncate(self: *Self, new_len: usize, comptime cleanup: fn (*T) void) AtError!void {
+            if (new_len > self.aegis_used) return error.OutOfBounds;
+            for (self.items()[new_len..]) |*value| cleanup(value);
+            self.aegis_used = new_len;
+        }
         /// Cleanup must be infallible/nonblocking. Invalidates every borrow.
         pub fn clear(self: *Self, comptime cleanup: fn (*T) void) void {
             for (self.items()) |*value| cleanup(value);
@@ -106,7 +170,8 @@ pub fn Array(comptime T: type, comptime N: usize) type {
 
 /// FIFO with arbitrary nonzero capacity. Full never silently overwrites. `push`, `pop` and `overwrite` copy a
 /// value in and out; `pushFrom`, `popInto` and `overwriteFrom` move one from and to the caller's storage, for
-/// any `T`, and are the only ones for a `T` that declares `moveInto`.
+/// any `T`, and are the only ones for a `T` that declares `moveInto`. The other end has the same forms:
+/// `pushFront` and `popBack`.
 pub fn Ring(comptime T: type, comptime N: usize) type {
     if (N == 0) @compileError("ring capacity must be nonzero");
     return struct {
@@ -165,6 +230,76 @@ pub fn Ring(comptime T: type, comptime N: usize) type {
         pub fn popInto(self: *Self, destination: *T) PopError!void {
             move.into(T, try self.peek(), destination);
             self.advance();
+        }
+        pub const AtError = error{OutOfBounds};
+        /// Copies `value` in before the head, so it is the next one `pop` takes; `Full` leaves the ring as
+        /// it was.
+        pub fn pushFront(self: *Self, value: T) PushError!void {
+            comptime copied(T, "pushFront", "pushFrontFrom");
+            if (self.isFull()) return error.Full;
+            self.aegis_head = self.index(N - 1);
+            self.aegis_storage[self.aegis_head] = value;
+            self.aegis_used += 1;
+        }
+        /// `pushFront` by pointer, as `pushFrom` moves; `Full` leaves `value` and the ring as they were.
+        pub fn pushFrontFrom(self: *Self, value: *T) PushError!void {
+            if (self.isFull()) return error.Full;
+            self.aegis_head = self.index(N - 1);
+            move.into(T, value, &self.aegis_storage[self.aegis_head]);
+            self.aegis_used += 1;
+        }
+        /// The tail, the entry pushed last.
+        pub fn peekBack(self: *Self) PopError!*T {
+            if (self.aegis_used == 0) return error.Empty;
+            return &self.aegis_storage[self.index(self.aegis_used - 1)];
+        }
+        /// The tail, out of the ring, or null when it is empty.
+        pub fn popBack(self: *Self) ?T {
+            comptime copied(T, "popBack", "popBackInto");
+            if (self.aegis_used == 0) return null;
+            self.aegis_used -= 1;
+            return self.aegis_storage[self.index(self.aegis_used)];
+        }
+        /// Moves the tail to `destination`, as `pushFrom` moves; `Empty` leaves `destination` as it was.
+        pub fn popBackInto(self: *Self, destination: *T) PopError!void {
+            move.into(T, try self.peekBack(), destination);
+            self.aegis_used -= 1;
+        }
+        /// The entry `offset` places behind the head, the head at 0.
+        pub fn at(self: *Self, offset: usize) AtError!*T {
+            if (offset >= self.aegis_used) return error.OutOfBounds;
+            return &self.aegis_storage[self.index(offset)];
+        }
+        /// The entries from the head to the tail. Any push, pop, `clear` or `reserve` ends the walk.
+        pub const Iterator = struct {
+            /// Private: use next.
+            aegis_ring: *Self,
+            aegis_offset: usize = 0,
+            pub fn next(self: *Iterator) ?*T {
+                const entry = self.aegis_ring.at(self.aegis_offset) catch |err| switch (err) {
+                    error.OutOfBounds => return null,
+                };
+                self.aegis_offset += 1;
+                return entry;
+            }
+        };
+        /// `Iterator` over a `const` ring, its entries read-only.
+        pub const ConstIterator = struct {
+            /// Private: use next.
+            aegis_ring: *const Self,
+            aegis_offset: usize = 0,
+            pub fn next(self: *ConstIterator) ?*const T {
+                const ring = self.aegis_ring;
+                if (self.aegis_offset >= ring.aegis_used) return null;
+                defer self.aegis_offset += 1;
+                return &ring.aegis_storage[ring.index(self.aegis_offset)];
+            }
+        };
+        pub fn iterator(self: *Self) Iterator {
+            return .{ .aegis_ring = self };
+        }
+        pub fn constIterator(self: *const Self) ConstIterator {
+            return .{ .aegis_ring = self };
         }
         /// Past the head, whose value is out.
         fn advance(self: *Self) void {
@@ -269,6 +404,68 @@ pub fn Buffer(comptime T: type) type {
             self.aegis_used -= 1;
             move.into(T, &self.aegis_storage[self.aegis_used], destination);
         }
+        pub const InsertError = error{ OutOfBounds, Full };
+        /// Copies `value` in before the entry at `index`, or after the last one where `index` is `len()`, and
+        /// moves what follows up by one. A refusal leaves the buffer as it was.
+        pub fn insert(self: *Self, index: usize, value: T) InsertError!void {
+            comptime copied(T, "insert", "insertFrom");
+            if (index > self.aegis_used) return error.OutOfBounds;
+            if (self.isFull()) return error.Full;
+            const storage: []T = self.aegis_storage;
+            prefix.open(T, storage, self.aegis_used, index);
+            storage[index] = value;
+            self.aegis_used += 1;
+        }
+        /// `insert` by pointer, as `appendFrom` moves; a refusal leaves `value` too as it was. `value` lies
+        /// outside the buffer's storage.
+        pub fn insertFrom(self: *Self, index: usize, value: *T) InsertError!void {
+            if (index > self.aegis_used) return error.OutOfBounds;
+            if (self.isFull()) return error.Full;
+            const storage: []T = self.aegis_storage;
+            prefix.open(T, storage, self.aegis_used, index);
+            move.into(T, value, &storage[index]);
+            self.aegis_used += 1;
+        }
+        /// Takes the entry at `index` out and moves what follows down by one, so the order is kept.
+        pub fn remove(self: *Self, index: usize) AtError!T {
+            comptime copied(T, "remove", "removeInto");
+            const value = (try self.at(index)).*;
+            prefix.close(T, self.aegis_storage, self.aegis_used, index);
+            self.aegis_used -= 1;
+            return value;
+        }
+        /// `remove` to `destination`, as `appendFrom` moves; a refusal leaves `destination` as it was.
+        pub fn removeInto(self: *Self, index: usize, destination: *T) AtError!void {
+            move.into(T, try self.at(index), destination);
+            prefix.close(T, self.aegis_storage, self.aegis_used, index);
+            self.aegis_used -= 1;
+        }
+        /// Takes the entry at `index` out and puts the last one in its place: one move, whatever the
+        /// length, and the order is not kept.
+        pub fn swapRemove(self: *Self, index: usize) AtError!T {
+            comptime copied(T, "swapRemove", "swapRemoveInto");
+            const hole = try self.at(index);
+            const value = hole.*;
+            const storage: []T = self.aegis_storage;
+            hole.* = storage[self.aegis_used - 1];
+            self.aegis_used -= 1;
+            return value;
+        }
+        /// `swapRemove` to `destination`, as `appendFrom` moves; a refusal leaves `destination` as it was.
+        pub fn swapRemoveInto(self: *Self, index: usize, destination: *T) AtError!void {
+            const hole = try self.at(index);
+            move.into(T, hole, destination);
+            const storage: []T = self.aegis_storage;
+            self.aegis_used -= 1;
+            if (index != self.aegis_used) move.into(T, &storage[self.aegis_used], hole);
+        }
+        /// Keeps the first `new_len` entries and cleans the rest, first to last. `OutOfBounds` for more
+        /// than there are: a list never grows by it.
+        pub fn truncate(self: *Self, new_len: usize, comptime cleanup: fn (*T) void) AtError!void {
+            if (new_len > self.aegis_used) return error.OutOfBounds;
+            for (self.items()[new_len..]) |*value| cleanup(value);
+            self.aegis_used = new_len;
+        }
         /// OOM leaves all owners and borrows intact; success moves the prefix without cleanup/copy ownership.
         pub fn reserve(self: *Self, wanted: usize) ReserveError!void {
             if (wanted > self.aegis_maximum) return error.CapacityExceeded;
@@ -359,6 +556,76 @@ pub fn RingBuffer(comptime T: type) type {
         pub fn popInto(self: *Self, destination: *T) PopError!void {
             move.into(T, try self.peek(), destination);
             self.advance();
+        }
+        pub const AtError = error{OutOfBounds};
+        /// Copies `value` in before the head, so it is the next one `pop` takes; `Full` leaves the ring as
+        /// it was.
+        pub fn pushFront(self: *Self, value: T) PushError!void {
+            comptime copied(T, "pushFront", "pushFrontFrom");
+            if (self.isFull()) return error.Full;
+            self.aegis_head = self.index(self.aegis_storage.len - 1);
+            self.aegis_storage[self.aegis_head] = value;
+            self.aegis_used += 1;
+        }
+        /// `pushFront` by pointer, as `pushFrom` moves; `Full` leaves `value` and the ring as they were.
+        pub fn pushFrontFrom(self: *Self, value: *T) PushError!void {
+            if (self.isFull()) return error.Full;
+            self.aegis_head = self.index(self.aegis_storage.len - 1);
+            move.into(T, value, &self.aegis_storage[self.aegis_head]);
+            self.aegis_used += 1;
+        }
+        /// The tail, the entry pushed last.
+        pub fn peekBack(self: *Self) PopError!*T {
+            if (self.aegis_used == 0) return error.Empty;
+            return &self.aegis_storage[self.index(self.aegis_used - 1)];
+        }
+        /// The tail, out of the ring, or null when it is empty.
+        pub fn popBack(self: *Self) ?T {
+            comptime copied(T, "popBack", "popBackInto");
+            if (self.aegis_used == 0) return null;
+            self.aegis_used -= 1;
+            return self.aegis_storage[self.index(self.aegis_used)];
+        }
+        /// Moves the tail to `destination`, as `pushFrom` moves; `Empty` leaves `destination` as it was.
+        pub fn popBackInto(self: *Self, destination: *T) PopError!void {
+            move.into(T, try self.peekBack(), destination);
+            self.aegis_used -= 1;
+        }
+        /// The entry `offset` places behind the head, the head at 0.
+        pub fn at(self: *Self, offset: usize) AtError!*T {
+            if (offset >= self.aegis_used) return error.OutOfBounds;
+            return &self.aegis_storage[self.index(offset)];
+        }
+        /// The entries from the head to the tail. Any push, pop, `clear` or `reserve` ends the walk.
+        pub const Iterator = struct {
+            /// Private: use next.
+            aegis_ring: *Self,
+            aegis_offset: usize = 0,
+            pub fn next(self: *Iterator) ?*T {
+                const entry = self.aegis_ring.at(self.aegis_offset) catch |err| switch (err) {
+                    error.OutOfBounds => return null,
+                };
+                self.aegis_offset += 1;
+                return entry;
+            }
+        };
+        /// `Iterator` over a `const` ring, its entries read-only.
+        pub const ConstIterator = struct {
+            /// Private: use next.
+            aegis_ring: *const Self,
+            aegis_offset: usize = 0,
+            pub fn next(self: *ConstIterator) ?*const T {
+                const ring = self.aegis_ring;
+                if (self.aegis_offset >= ring.aegis_used) return null;
+                defer self.aegis_offset += 1;
+                return &ring.aegis_storage[ring.index(self.aegis_offset)];
+            }
+        };
+        pub fn iterator(self: *Self) Iterator {
+            return .{ .aegis_ring = self };
+        }
+        pub fn constIterator(self: *const Self) ConstIterator {
+            return .{ .aegis_ring = self };
         }
         /// Past the head, whose value is out.
         fn advance(self: *Self) void {
