@@ -222,9 +222,12 @@ fn directOver(owner: *DirectBarrier, round: u40) bool {
 /// The locked bytes: what lies between the first page of a reservation and its last.
 pub fn lockedMemory(comptime wrapped: bool, owner: if (wrapped) *const a.secret.LockedMemory else *const DirectPages) []u8 {
     if (wrapped) return owner.memory();
+    const whole = owner.pages;
     const page = std.heap.pageSize();
-    const between: []align(std.heap.page_size_min) u8 = @alignCast(owner.pages[page .. owner.pages.len - page]); // safe: a page past a page boundary
-    return between;
+    const start = whole.ptr + page;
+    const len = whole.len - 2 * page;
+    const first: [*]align(std.heap.page_size_min) u8 = @alignCast(start); // safe: a page past a page boundary
+    return first[0..len];
 }
 
 pub fn ownedFrom(comptime wrapped: bool, source: *Payload, fail: bool) void {
