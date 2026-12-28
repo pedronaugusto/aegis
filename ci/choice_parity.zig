@@ -152,6 +152,66 @@ export fn baselineSigned64(out: *[512]u8, a: *const [512]u8, b: *const [512]u8, 
 export fn wrapperSigned64(out: *[512]u8, a: *const [512]u8, b: *const [512]u8, len: usize, endian: u8) u64 {
     return cases.run("signed64", true, out, a, b, len, if (endian == 0) .big else .little);
 }
+export fn baselineInt128(out: *[512]u8, a: *const [512]u8, b: *const [512]u8, len: usize, endian: u8) u64 {
+    return cases.run("int128", false, out, a, b, len, if (endian == 0) .big else .little);
+}
+export fn wrapperInt128(out: *[512]u8, a: *const [512]u8, b: *const [512]u8, len: usize, endian: u8) u64 {
+    return cases.run("int128", true, out, a, b, len, if (endian == 0) .big else .little);
+}
+export fn baselineEqualInt8(out: *[512]u8, a: *const [512]u8, b: *const [512]u8, len: usize, endian: u8) u64 {
+    return cases.run("equal_int8", false, out, a, b, len, if (endian == 0) .big else .little);
+}
+export fn wrapperEqualInt8(out: *[512]u8, a: *const [512]u8, b: *const [512]u8, len: usize, endian: u8) u64 {
+    return cases.run("equal_int8", true, out, a, b, len, if (endian == 0) .big else .little);
+}
+export fn baselineEqualInt64(out: *[512]u8, a: *const [512]u8, b: *const [512]u8, len: usize, endian: u8) u64 {
+    return cases.run("equal_int64", false, out, a, b, len, if (endian == 0) .big else .little);
+}
+export fn wrapperEqualInt64(out: *[512]u8, a: *const [512]u8, b: *const [512]u8, len: usize, endian: u8) u64 {
+    return cases.run("equal_int64", true, out, a, b, len, if (endian == 0) .big else .little);
+}
+export fn baselineEqualInt128(out: *[512]u8, a: *const [512]u8, b: *const [512]u8, len: usize, endian: u8) u64 {
+    return cases.run("equal_int128", false, out, a, b, len, if (endian == 0) .big else .little);
+}
+export fn wrapperEqualInt128(out: *[512]u8, a: *const [512]u8, b: *const [512]u8, len: usize, endian: u8) u64 {
+    return cases.run("equal_int128", true, out, a, b, len, if (endian == 0) .big else .little);
+}
+export fn baselineCompareInt32(out: *[512]u8, a: *const [512]u8, b: *const [512]u8, len: usize, endian: u8) u64 {
+    return cases.run("compare_int32", false, out, a, b, len, if (endian == 0) .big else .little);
+}
+export fn wrapperCompareInt32(out: *[512]u8, a: *const [512]u8, b: *const [512]u8, len: usize, endian: u8) u64 {
+    return cases.run("compare_int32", true, out, a, b, len, if (endian == 0) .big else .little);
+}
+export fn baselineCompareInt64(out: *[512]u8, a: *const [512]u8, b: *const [512]u8, len: usize, endian: u8) u64 {
+    return cases.run("compare_int64", false, out, a, b, len, if (endian == 0) .big else .little);
+}
+export fn wrapperCompareInt64(out: *[512]u8, a: *const [512]u8, b: *const [512]u8, len: usize, endian: u8) u64 {
+    return cases.run("compare_int64", true, out, a, b, len, if (endian == 0) .big else .little);
+}
+export fn baselineCompareInt128(out: *[512]u8, a: *const [512]u8, b: *const [512]u8, len: usize, endian: u8) u64 {
+    return cases.run("compare_int128", false, out, a, b, len, if (endian == 0) .big else .little);
+}
+export fn wrapperCompareInt128(out: *[512]u8, a: *const [512]u8, b: *const [512]u8, len: usize, endian: u8) u64 {
+    return cases.run("compare_int128", true, out, a, b, len, if (endian == 0) .big else .little);
+}
+export fn baselineCompareSigned64(out: *[512]u8, a: *const [512]u8, b: *const [512]u8, len: usize, endian: u8) u64 {
+    return cases.run("compare_signed64", false, out, a, b, len, if (endian == 0) .big else .little);
+}
+export fn wrapperCompareSigned64(out: *[512]u8, a: *const [512]u8, b: *const [512]u8, len: usize, endian: u8) u64 {
+    return cases.run("compare_signed64", true, out, a, b, len, if (endian == 0) .big else .little);
+}
+export fn baselineSwapInt64(out: *[512]u8, a: *const [512]u8, b: *const [512]u8, len: usize, endian: u8) u64 {
+    return cases.run("swap_int64", false, out, a, b, len, if (endian == 0) .big else .little);
+}
+export fn wrapperSwapInt64(out: *[512]u8, a: *const [512]u8, b: *const [512]u8, len: usize, endian: u8) u64 {
+    return cases.run("swap_int64", true, out, a, b, len, if (endian == 0) .big else .little);
+}
+export fn baselineSwapBytes(out: *[512]u8, a: *const [512]u8, b: *const [512]u8, len: usize, endian: u8) u64 {
+    return cases.run("swap_bytes", false, out, a, b, len, if (endian == 0) .big else .little);
+}
+export fn wrapperSwapBytes(out: *[512]u8, a: *const [512]u8, b: *const [512]u8, len: usize, endian: u8) u64 {
+    return cases.run("swap_bytes", true, out, a, b, len, if (endian == 0) .big else .little);
+}
 // Deliberately unsafe test-only controls: the detector must reject them.
 export fn leakBranch(a: *const [512]u8, b: *const [512]u8, out: *[512]u8) u64 {
     const av: *const volatile [512]u8 = a;

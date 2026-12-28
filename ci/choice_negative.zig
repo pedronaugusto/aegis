@@ -9,7 +9,8 @@ pub fn main(init: std.process.Init) !void {
     try dir.createDirPath(init.io, ".zig-cache/choices-negative");
     const cases = .{
         .{ "const x = c.selectInt(u9, 0, 1);", "8/16/32/64-bit" },
-        .{ "const x = c.selectInt(u128, 0, 1);", "8/16/32/64-bit" },
+        .{ "_ = c; const x = s.equalInt(u9, 0, 1).declassify(\"public\");", "8/16/32/64/128-bit" },
+        .{ "_ = c; const x = s.compareInt(f32, 0, 1).lt.declassify(\"public\");", "fixed-width integer" },
         .{ "const x = c.selectInt(u0, 0, 0);", "8/16/32/64-bit" },
         .{ "const x = c.selectInt(f32, 0, 1);", "fixed-width integer" },
         .{ "const x = c.declassify(\"\");", "nonempty reason" },

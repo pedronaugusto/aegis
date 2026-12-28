@@ -45,7 +45,72 @@ pub inline fn order(comptime N: usize, endian: std.lang.Endian, a: *const [N]u8,
     }
     return .{ .lt = bit(lt), .eq = bit(eq), .gt = bit(gt) };
 }
+/// The registers an integer of any width is worked in: one of 32 or 64 bits, or two of 64.
+fn Register(comptime T: type) type {
+    return if (@bitSizeOf(T) >= 64) u64 else u32;
+}
+inline fn registers(comptime T: type, flip: @Int(.unsigned, @bitSizeOf(T)), v: T) [if (@bitSizeOf(T) == 128) 2 else 1]Register(T) {
+    const bits = @as(@Int(.unsigned, @bitSizeOf(T)), @bitCast(v)) ^ flip; // safe: same-width integer representation
+    return if (@bitSizeOf(T) == 128) .{ @truncate(bits), @truncate(bits >> 64) } else .{bits};
+}
+inline fn zero(comptime R: type, v: R) u32 {
+    const x = barrier(R, v);
+    return barrier(u32, @truncate((x | (0 -% x)) >> (@bitSizeOf(R) - 1))) ^ 1; // safe: the top bit alone
+}
+inline fn below(comptime R: type, v: R, w: R) u32 {
+    const x = barrier(R, v);
+    const y = barrier(R, w);
+    return barrier(u32, @truncate(((~x & y) | (~(x ^ y) & (x -% y))) >> (@bitSizeOf(R) - 1))); // safe: the top bit alone
+}
+pub inline fn equalInt(comptime T: type, a: T, b: T) Bit {
+    const x = registers(T, 0, a);
+    const y = registers(T, 0, b);
+    return bit(zero(Register(T), if (@bitSizeOf(T) == 128) (x[0] ^ y[0]) | (x[1] ^ y[1]) else x[0] ^ y[0]));
+}
+pub inline fn orderInt(comptime T: type, a: T, b: T) struct { lt: Bit, eq: Bit, gt: Bit } {
+    const R = Register(T);
+    // A signed order is the unsigned one with the sign bits turned over.
+    const flip = if (@typeInfo(T).int.signedness == .signed) 1 << (@bitSizeOf(T) - 1) else 0;
+    const x = registers(T, flip, a);
+    const y = registers(T, flip, b);
+    const top = x.len - 1;
+    var lt = below(R, x[top], y[top]) & 1;
+    var gt = below(R, y[top], x[top]) & 1;
+    var eq = zero(R, x[top] ^ y[top]) & 1;
+    if (@bitSizeOf(T) == 128) {
+        lt |= below(R, x[0], y[0]) & eq;
+        gt |= below(R, y[0], x[0]) & eq;
+        eq &= zero(R, x[0] ^ y[0]);
+    }
+    return .{ .lt = bit(lt), .eq = bit(eq), .gt = bit(gt) };
+}
+pub inline fn swapInt(comptime T: type, choice: Bit, a: *T, b: *T) void {
+    const x = a.*;
+    const y = b.*;
+    a.* = selectInt(T, choice, x, y);
+    b.* = selectInt(T, choice, y, x);
+}
+pub inline fn swapBytes(comptime N: usize, choice: Bit, a: *[N]u8, b: *[N]u8) error{PartialOverlap}!void {
+    @setRuntimeSafety(true);
+    if (overlap(N, @intFromPtr(a), @intFromPtr(b))) return error.PartialOverlap; // safe: public live addresses
+    const mask = barrier(u32, 0 -% @as(u32, choice.value));
+    const x: *const volatile [N]u8 = a;
+    const y: *const volatile [N]u8 = b;
+    for (0..N) |i| {
+        const av: u32 = x[i];
+        const bv: u32 = y[i];
+        const turned = (av ^ bv) & mask;
+        a[i] = @truncate(av ^ turned); // safe: byte result
+        b[i] = @truncate(bv ^ turned); // safe: byte result
+    }
+}
 pub inline fn selectInt(comptime T: type, choice: Bit, a: T, b: T) T {
+    if (comptime @bitSizeOf(T) == 128) {
+        const p = registers(T, 0, a);
+        const q = registers(T, 0, b);
+        const high = selectInt(u64, choice, p[1], q[1]);
+        return @bitCast((@as(u128, high) << 64) | selectInt(u64, choice, p[0], q[0])); // safe: every T bit pattern is valid
+    }
     const unsigned = @Int(.unsigned, @bitSizeOf(T));
     const register = if (@bitSizeOf(T) == 64) u64 else u32;
     const mask = barrier(register, 0 -% @as(register, choice.value));
