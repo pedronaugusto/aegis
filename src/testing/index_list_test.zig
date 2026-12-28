@@ -64,7 +64,7 @@ test "an index list moves an owner in by its own move and cleans each once" {
     var list = h.IndexList(Owner, Row).init(try reserved());
     var owner = Owner.init(.{ .id = 3 });
     const index = try list.appendFrom(&owner);
-    try t.expectEqual(@as(u32, 3), list.getConst(index).borrow().id);
+    try t.expectEqual(@as(u32, 3), list.get(index).borrow().id);
     list.deinit(Owner.deinit);
     try t.expectEqual(@as(u32, 1), cleaned);
 }
