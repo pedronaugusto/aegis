@@ -13,6 +13,9 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 - `int.Ranged`: `clamp(value)` for an integer of any type; `saturatingAdd`, `saturatingSub`, `saturatingMul`, which stop at the range's ends; `wrappingAdd`, `wrappingSub`, `wrappingMul`, which count round it; `convert(Target)` to another range, with an error only where it can fail; and its text, `parse`, `format` and `max_text_len`. With a `format`, a `{}` in a format string is refused by std for a ranged integer: write `{f}`.
 - `bounded.Array(T, N)` and `bounded.Buffer(T)`: `insert`, `remove`, `swapRemove` and `truncate` at any index, with `insertFrom`, `removeInto` and `swapRemoveInto` for a value that is moved.
 - `bounded.Ring(T, N)` and `bounded.RingBuffer(T)`: `pushFront`, `popBack` and `peekBack`, with `pushFrontFrom` and `popBackInto`; `at(offset)` from the head; `iterator` and `constIterator` from head to tail.
+- A keyed `handle.SlotPool(T, Tag, options)` is walked by `iterator` and `iteratorConst`, keeps what a predicate keeps with `retain`, and builds a value in its slot with `insertInPlace`, whose maker is given the key first. `handle.DenseSlotMap(T, Tag)` has `retain`, `insertInPlace` and `keys`, the keys beside `items`.
+- `handle.SlotOptions.compact`: a keyed pool's keys in 8 bytes, as an integer both ways (`raw`, `fromRaw`) and with an optional key of the same size. Such a key carries no instance: one of another pool of the same type and tag is not told apart.
+- `handle.IndexList(T, I)`, a list on a region whose positions are the type `I`, and `handle.IndexSet(I)`, a set of them. `handle.Index(Tag, Repr).Representation`.
 
 ### Fixed
 

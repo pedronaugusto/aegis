@@ -8,9 +8,21 @@ const Timer = struct { deadline_ms: u64 };
 const Timers = handle.SlotPool(Timer, Timer, .{ .generation = u64 });
 
 fn drop(_: *Timer) void {}
+fn ignore(_: *u64) void {}
 
 const Node = struct { value: u32, next: handle.OptionalIndex(Node, u32) };
 const Nodes = handle.SlotPool(Node, Node, .{});
+
+const Folders = handle.SlotPool(Folder, Folder, .{ .generation = u32, .compact = true });
+const Folder = struct {
+    self: Folders.Key,
+    parent: Folders.OptionalHandle,
+
+    fn make(parent: Folders.OptionalHandle, key: Folders.Key, folder: *Folder) void {
+        folder.* = .{ .self = key, .parent = parent };
+    }
+    fn drop(_: *Folder) void {}
+};
 
 pub fn main() !void {
     // Instances keep two pools' keys apart; the namespace is the caller's to keep unique.
@@ -29,6 +41,21 @@ pub fn main() !void {
     const second = try timers.insert(&timer); // the same slot, a new generation
     if (timers.get(first)) |_| unreachable else |err| aegis.assert.invariant(err == error.InvalidKey, "a stale key is refused, the slot's new timer untouched");
     aegis.assert.invariant((try timers.get(second)).deadline_ms == 900, "the new key works");
+    // Every live timer with its key, in slot order, without a list of keys kept beside the pool.
+    var due: usize = 0;
+    var walk = timers.iterator();
+    while (walk.next()) |entry| due += @intFromBool(entry.value.deadline_ms < 1000);
+    aegis.assert.invariant(due == 1, "the live one, and not the removed");
+
+    // The same promises in an 8-byte key that is also an integer, for a tree with many links. Such a
+    // key does not say which pool gave it, so each pool has a tag of its own.
+    var folders: Folders = .init(try aegis.Region.reserve(.init(1 << 20)));
+    defer folders.deinit(Folder.drop);
+    const top = try folders.insertInPlace(Folders.OptionalHandle.none, Folder.make); // built knowing its key
+    const inner = try folders.insertInPlace(Folders.OptionalHandle.some(top), Folder.make);
+    const stored: u64 = inner.raw();
+    const found = try folders.get(try Folders.Key.fromRaw(stored));
+    aegis.assert.invariant(found.self.eql(inner) and found.parent.unwrap().?.eql(top), "it knows itself and its parent");
 
     // A dense pool of bare four-byte indexes: a node links to another by index, and an optional
     // link costs no more than a link.
@@ -39,6 +66,17 @@ pub fn main() !void {
     head.value.* = .{ .value = 1, .next = .some(tail) };
     aegis.assert.invariant(nodes.get(head.handle).value == 1, "the head");
     aegis.assert.invariant(@sizeOf(Nodes.Handle) == 4 and @sizeOf(Nodes.OptionalHandle) == 4, "four bytes either way");
+
+    // Rows that only accumulate: `append` gives the row's own index type, and a set of them is a bit each.
+    const Row = handle.Index(struct {}, u32);
+    var rows = handle.IndexList(u64, Row).init(try aegis.Region.reserve(.init(1 << 20)));
+    defer rows.deinit(ignore);
+    const cheap = try rows.append(5);
+    const dear = try rows.append(500);
+    var chosen = handle.IndexSet(Row).init(try aegis.Region.reserve(.init(1 << 12)));
+    defer chosen.deinit();
+    _ = try chosen.insert(dear); // whether it was new
+    aegis.assert.invariant(chosen.contains(dear) and !chosen.contains(cheap) and rows.get(dear).* == 500, "a row is named by its index alone");
 
     // A position in a slice, branded and checked against the slice at every access.
     const Position = handle.Index(Timer, u16);

@@ -64,6 +64,8 @@ const made = .{
     .{ "handle.OptionalIndex", aegis.handle.OptionalIndex(Tag, u32) },
     .{ "handle.Offset", aegis.handle.Offset(Tag, u32) },
     .{ "handle.SlotPool", aegis.handle.SlotPool(u32, Tag, .{}) },
+    .{ "handle.IndexList", aegis.handle.IndexList(u32, aegis.handle.Index(Tag, u32)) },
+    .{ "handle.IndexSet", aegis.handle.IndexSet(aegis.handle.Index(Tag, u32)) },
     .{ "handle.RunPool", aegis.handle.RunPool(u32, Tag) },
     .{ "handle.DenseSlotMap", Dense },
     .{ "handle.SecondaryMap", aegis.handle.SecondaryMap(Dense, u32) },
@@ -93,6 +95,8 @@ test "every public type function, made at a representative parameter, compiles e
     // The forms the walk below does not name: a pool's keyed form beside its indexed one, a
     // machine's own type functions, each lock Order ranks, and the types a value carries.
     r(aegis.handle.SlotPool(u32, Tag, .{ .generation = u32 }));
+    r(aegis.handle.SlotPool(u32, Tag, .{ .generation = u32, .compact = true }));
+    r(aegis.handle.SlotPool(u32, Tag, .{ .generation = u32, .compact = true }).Key);
     // A stage's methods are its state's: the initial one is made, a terminal one taken from.
     inline for (.{ "init", "initFrom", "get", "getConst" }) |m| _ = &@field(Machine.At(.idle, u32), m);
     inline for (.{ "get", "getConst", "take" }) |m| _ = &@field(Machine.At(.open, u32), m);

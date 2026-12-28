@@ -1,6 +1,8 @@
 test {
     _ = @import("move.zig");
     _ = @import("handle_test.zig");
+    _ = @import("testing/handle_walk_test.zig");
+    _ = @import("testing/index_list_test.zig");
     _ = @import("Region_test.zig");
     _ = @import("flat_test.zig");
     _ = @import("parts_test.zig");

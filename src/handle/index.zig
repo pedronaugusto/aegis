@@ -7,6 +7,8 @@ pub fn Index(comptime Tag: type, comptime Repr: type) type {
         _,
         const Self = @This();
         pub const Domain = Tag;
+        /// The integer the position is held in.
+        pub const Representation = Repr;
         pub const IndexError = error{OutOfBounds};
         pub inline fn from(value: Repr, len: usize) IndexError!Self {
             if (value >= len) return error.OutOfBounds;
