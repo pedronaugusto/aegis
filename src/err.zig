@@ -44,7 +44,9 @@ fn publicType(comptime T: type) void {
     switch (@typeInfo(T)) {
         .bool, .int => {},
         .@"enum" => {
-            if (@hasDecl(T, "deinit") or @hasDecl(T, "format")) @compileError("Context requires a closed public frame");
+            // A ranged integer's text is its number, which is what `writePublic` writes of any enum.
+            const number = @hasDecl(T, "aegis_scalar") and T.aegis_scalar.kind == .ranged;
+            if (@hasDecl(T, "deinit") or (@hasDecl(T, "format") and !number)) @compileError("Context requires a closed public frame");
         },
         .@"struct" => |s| {
             if (@hasDecl(T, "public_text_capacity") and T == PublicText(T.public_text_capacity)) return;

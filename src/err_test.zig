@@ -49,3 +49,17 @@ test "A9 classified text escapes complete bytes with bounded storage" {
     try context.format(&writer);
     try t.expectEqualStrings("label=safe\\x22\\x5c", writer.buffered());
 }
+
+test "a ranged integer stands in a public frame as its number" {
+    const Hour = @import("int.zig").Ranged(u8, 0, 23);
+    const Late = struct {
+        pub const aegis_public_frame = true;
+        hour: Hour,
+    };
+    var context: e.Context(Late, 1) = .{};
+    context.push(.{ .hour = .literal(17) });
+    var bytes: [16]u8 = undefined;
+    var writer = std.Io.Writer.fixed(&bytes);
+    try context.format(&writer);
+    try t.expectEqualStrings("hour=17", writer.buffered());
+}
