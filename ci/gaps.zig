@@ -12,9 +12,43 @@ pub fn Owner(comptime wrapped: bool) type {
 pub const SignalState = enum(u32) { unset, setting, set };
 pub const DirectSignal = struct { state: std.atomic.Value(SignalState) = .init(.unset), value: u64 = undefined };
 pub const DirectPulse = struct { generation: std.atomic.Value(u32) = .init(0) };
+/// A barrier's arrivals, its round's number above 24 bits of count: an atomic word where the target has one
+/// of 64 bits, and a word under a lock where it has none.
+const DirectArrivals = if (@bitSizeOf(usize) >= 64) std.atomic.Value(u64) else struct {
+    lock: std.atomic.Value(bool) = .init(false),
+    value: u64,
+    fn init(value: u64) @This() {
+        return .{ .value = value };
+    }
+    fn hold(self: *@This()) void {
+        while (self.lock.swap(true, .acquire)) {
+            while (self.lock.load(.monotonic)) std.atomic.spinLoopHint();
+        }
+    }
+    fn load(self: *@This(), _: std.lang.AtomicOrder) u64 {
+        self.hold();
+        defer self.lock.store(false, .release);
+        return self.value;
+    }
+    fn cmpxchgWeak(self: *@This(), expected: u64, new: u64, _: std.lang.AtomicOrder, _: std.lang.AtomicOrder) ?u64 {
+        self.hold();
+        defer self.lock.store(false, .release);
+        const found = self.value;
+        if (found != expected) return found;
+        self.value = new;
+        return null;
+    }
+};
+pub const DirectBarrier = struct { arrivals: DirectArrivals = .init(0), passed: std.atomic.Value(u32) = .init(0), parties: u32 };
+pub const DirectPages = struct { pages: []align(std.heap.page_size_min) u8 };
 pub const DirectLazy = struct { state: std.atomic.Value(enum(u8) { empty, ready }) = .init(.empty), mutex: Io.Mutex = .init, data: u64 = undefined };
 pub const DirectBlock = struct { count: std.atomic.Value(usize) = .init(1), gpa: std.mem.Allocator, data: u64 };
 pub const handle_limit = std.math.maxInt(usize) / 2;
+/// A shared block with weak handles, written out: the weak count and the allocator, then the count of the
+/// handles that own the value beside it.
+pub const DirectWatched = struct { count: std.atomic.Value(usize) = .init(1), gpa: std.mem.Allocator, data: struct { count: std.atomic.Value(usize) = .init(1), data: u64 } };
+pub const DirectWatchedHandle = struct { block: *DirectWatched };
+pub const WatchedHandle = a.SharedWeak(u64, drop);
 const Counted = a.Shared(u64, drop);
 pub const Handle = Counted;
 pub const IoHandle = a.SharedIo(u64, dropIo);
@@ -120,6 +154,68 @@ pub fn sharedIoRelease(comptime wrapped: bool, io: *const Io, owner: if (wrapped
     dropIo(&block.data, given);
     const gpa = block.gpa;
     gpa.destroy(block);
+}
+
+pub fn sharedUpgrade(comptime wrapped: bool, weak: if (wrapped) *const WatchedHandle.Weak else *const DirectWatchedHandle) ?(if (wrapped) WatchedHandle else DirectWatchedHandle) {
+    if (wrapped) return weak.upgrade();
+    const block = weak.block;
+    var seen = block.data.count.load(.monotonic);
+    while (seen != 0) {
+        if (seen >= handle_limit) @panic("shared owner handle count overflow");
+        seen = block.data.count.cmpxchgWeak(seen, seen + 1, .acquire, .monotonic) orelse return .{ .block = block };
+    }
+    return null;
+}
+/// The last handle cleans the value and gives up the one count the handles hold of the block together.
+pub fn sharedWeakRelease(comptime wrapped: bool, owner: if (wrapped) *WatchedHandle else *DirectWatchedHandle) void {
+    if (wrapped) return owner.release();
+    const block = owner.block;
+    if (block.data.count.fetchSub(1, .release) != 1) return;
+    _ = block.data.count.load(.acquire);
+    drop(&block.data.data);
+    if (block.count.fetchSub(1, .release) != 1) return;
+    _ = block.count.load(.acquire);
+    const gpa = block.gpa;
+    gpa.destroy(block);
+}
+
+/// Arrives, and waits past the round it arrived in: one exchange, then a sleep on the word each round moves.
+pub fn barrierWait(comptime wrapped: bool, io: Io, owner: if (wrapped) *a.Barrier else *DirectBarrier) bool {
+    if (wrapped) return owner.waitUncancelable(io);
+    const round = directArrive(io, owner) orelse return true;
+    while (true) {
+        const seen = owner.passed.load(.acquire);
+        if (roundOf(owner.arrivals.load(.acquire)) != round) return false;
+        while (owner.passed.load(.acquire) == seen) io.futexWaitUncancelable(u32, &owner.passed.raw, seen);
+    }
+}
+fn roundOf(arrivals: u64) u40 {
+    return @intCast(arrivals >> 24); // safe: 40 of the 64 bits are left
+}
+fn directArrive(io: Io, owner: *DirectBarrier) ?u40 {
+    const parties = owner.parties;
+    var seen = owner.arrivals.load(.monotonic);
+    while (true) {
+        const round = roundOf(seen);
+        const count = @as(u32, @as(u24, @truncate(seen))) + 1; // safe: the low 24 bits are the count
+        const completes = count == parties;
+        // safe: a count that does not complete the round is below 2^24
+        const next = if (completes) @as(u64, round +% 1) << 24 else (@as(u64, round) << 24) | @as(u24, @intCast(count));
+        seen = owner.arrivals.cmpxchgWeak(seen, next, .acq_rel, .monotonic) orelse {
+            if (!completes) return round;
+            _ = owner.passed.fetchAdd(1, .release);
+            io.futexWake(u32, &owner.passed.raw, std.math.maxInt(u32));
+            return null;
+        };
+    }
+}
+
+/// The locked bytes: what lies between the first page of a reservation and its last.
+pub fn lockedMemory(comptime wrapped: bool, owner: if (wrapped) *const a.secret.LockedMemory else *const DirectPages) []u8 {
+    if (wrapped) return owner.memory();
+    const page = std.heap.pageSize();
+    const between: []align(std.heap.page_size_min) u8 = @alignCast(owner.pages[page .. owner.pages.len - page]); // safe: a page past a page boundary
+    return between;
 }
 
 pub fn ownedFrom(comptime wrapped: bool, source: *Payload, fail: bool) void {

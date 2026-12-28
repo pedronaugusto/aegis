@@ -42,6 +42,18 @@ fn cleanupIo(_: *u64, _: std.Io) void {}
 const Ranks = a.Order(&.{.{ .name = "root" }});
 const Keys = a.handle.SlotPool(u64, Tag, .{ .generation = u64 });
 const Slots = a.handle.SlotPool(u64, Tag, .{});
+const CompactKeys = a.handle.SlotPool(u64, Tag, .{ .generation = u32, .compact = true });
+const RowIndex = a.handle.Index(Tag, u32);
+const Hashing = std.hash_map.AutoContext(u32);
+const Least = struct {
+    pub fn compare(_: Least, x: *const u64, y: *const u64) std.math.Order {
+        return std.math.order(x.*, y.*);
+    }
+};
+/// Whether the target locks memory; the type has no layout where it does not, as pages have no size there.
+const locks = a.secret.LockedMemory.available;
+/// A barrier's arrivals: 64 bits exchanged as one, under a lock where the target has no such atomics.
+const DirectArrivals = if (@bitSizeOf(usize) >= 64) std.atomic.Value(u64) else struct { lock: std.atomic.Value(bool), value: u64 };
 const FlatRecord = struct { id: u32, size: u64, name: []const u8 };
 const PartsPair = struct { hash: []u32, window: []align(64) u8 };
 const PartsCopy = struct { x: []u16 };
@@ -54,6 +66,7 @@ pub const rows = [_]Row{
     .{ .module = "secret", .label = "secret.Choice", .aegis = a.secret.Choice, .direct = u1, .equal = .every },
     .{ .module = "secret", .label = "secret.OrderChoices", .aegis = a.secret.OrderChoices, .direct = struct { lt: u1, eq: u1, gt: u1 }, .equal = .every },
     .{ .module = "secret.Timing", .label = "secret.Timing", .aegis = a.secret.Timing, .direct = u64, .equal = .every },
+    .{ .module = "secret.LockedMemory", .label = "secret.LockedMemory", .aegis = if (locks) a.secret.LockedMemory else void, .direct = if (locks) []u8 else void, .equal = .every },
     .{ .module = "Guarded", .label = "Guarded(u64)", .aegis = a.Guarded(u64), .direct = struct { lock: std.atomic.Value(bool), data: u64 }, .equal = .every },
     .{ .module = "Guarded", .label = "Guarded(u64).Guard", .aegis = a.Guarded(u64).Guard, .direct = *anyopaque, .equal = .every },
     .{ .module = "SpinRwGuarded", .label = "SpinRwGuarded(u64)", .aegis = a.SpinRwGuarded(u64), .direct = struct { state: std.atomic.Value(u32), data: u64 }, .equal = .every },
@@ -68,6 +81,7 @@ pub const rows = [_]Row{
     .{ .module = "Lazy", .label = "Lazy(u64)", .aegis = a.Lazy(u64), .direct = struct { state: std.atomic.Value(enum(u8) { empty, ready }), mutex: std.Io.Mutex, data: u64 }, .equal = .every },
     .{ .module = "Signal", .label = "Signal(u64)", .aegis = a.Signal(u64), .direct = struct { state: std.atomic.Value(enum(u32) { unset, setting, set }), value: u64 }, .equal = .every },
     .{ .module = "Pulse", .label = "Pulse", .aegis = a.Pulse, .direct = struct { generation: std.atomic.Value(u32) }, .equal = .every },
+    .{ .module = "Barrier", .label = "Barrier", .aegis = a.Barrier, .direct = struct { arrivals: DirectArrivals, passed: std.atomic.Value(u32), parties: u32 }, .equal = .every },
     .{ .module = "io", .label = "io.ReadEnd", .aegis = a.io.ReadEnd, .direct = struct { interface: *anyopaque, context: *const anyopaque, failure: *const fn (*const anyopaque) ?anyerror }, .equal = .every },
     .{ .module = "io", .label = "io.WriteEnd", .aegis = a.io.WriteEnd, .direct = struct { interface: *anyopaque, context: *const anyopaque, failure: *const fn (*const anyopaque) ?anyerror }, .equal = .every },
     .{ .module = "points", .label = "points.Point", .aegis = a.points.Point, .direct = struct { set: []const u8, name: []const u8 }, .equal = .every },
@@ -76,6 +90,9 @@ pub const rows = [_]Row{
     .{ .module = "Atomic", .label = "Atomic(?*u64)", .aegis = a.Atomic(?*u64), .direct = std.atomic.Value(?*u64), .equal = .every },
     .{ .module = "Shared", .label = "Shared(u64, cleanup)", .aegis = a.Shared(u64, cleanup), .direct = *anyopaque, .equal = .release },
     .{ .module = "Shared", .label = "SharedIo(u64, cleanup)", .aegis = a.SharedIo(u64, cleanupIo), .direct = *anyopaque, .equal = .release },
+    .{ .module = "Shared", .label = "SharedWeak(u64, cleanup)", .aegis = a.SharedWeak(u64, cleanup), .direct = *anyopaque, .equal = .release },
+    .{ .module = "Shared", .label = "SharedWeak(u64, cleanup).Weak", .aegis = a.SharedWeak(u64, cleanup).Weak, .direct = *anyopaque, .equal = .release },
+    .{ .module = "Shared", .label = "SharedWeakIo(u64, cleanup)", .aegis = a.SharedWeakIo(u64, cleanupIo), .direct = *anyopaque, .equal = .release },
     .{ .module = "Order", .label = "Order(ranks).Context", .aegis = Ranks.Context, .direct = void, .equal = .release },
     .{ .module = "Order", .label = "Order(ranks).Ordered(BlockingGuarded(u64), 0)", .aegis = Ranks.Ordered(a.BlockingGuarded(u64), 0), .direct = a.BlockingGuarded(u64), .equal = .every },
     .{ .module = "Confined", .label = "Confined(u64)", .aegis = a.Confined(u64), .direct = u64, .equal = .unchecked },
@@ -95,6 +112,9 @@ pub const rows = [_]Row{
     .{ .module = "bounded", .label = "bounded.Limit(u32)", .aegis = a.bounded.Limit(u32), .direct = u32, .equal = .every },
     .{ .module = "bounded", .label = "bounded.Budget(u32)", .aegis = a.bounded.Budget(u32), .direct = struct { ceiling: u32, taken: u32 }, .equal = .release },
     .{ .module = "bounded", .label = "bounded.Budget(u32).Reservation", .aegis = a.bounded.Budget(u32).Reservation, .direct = struct { budget: *anyopaque, amount: u32 }, .equal = .release },
+    .{ .module = "bounded", .label = "bounded.Map(u32, u64, 4, Context)", .aegis = a.bounded.Map(u32, u64, 4, Hashing), .direct = struct { table: [8]u3, keys: [4]u32, values: [4]u64, used: usize }, .equal = .every },
+    .{ .module = "bounded", .label = "bounded.Set(u32, 4, Context)", .aegis = a.bounded.Set(u32, 4, Hashing), .direct = struct { table: [8]u3, keys: [4]u32, used: usize }, .equal = .every },
+    .{ .module = "bounded", .label = "bounded.PriorityQueue(u64, 4, Context)", .aegis = a.bounded.PriorityQueue(u64, 4, Least), .direct = struct { storage: [4]u64, used: usize }, .equal = .every },
     .{ .module = "own", .label = "own.Owned(u64, cleanup)", .aegis = a.own.Owned(u64, cleanup), .direct = u64, .equal = .unchecked },
     .{ .module = "own", .label = "own.OwnedIo(u64, cleanup)", .aegis = a.own.OwnedIo(u64, cleanupIo), .direct = u64, .equal = .unchecked },
     .{ .module = "own", .label = "own.Unowned(Io.File)", .aegis = a.own.Unowned(std.Io.File), .direct = std.Io.File, .equal = .every },
@@ -120,6 +140,12 @@ pub const rows = [_]Row{
     .{ .module = "handle", .label = "handle.Offset(Tag, u32)", .aegis = a.handle.Offset(Tag, u32), .direct = u32, .equal = .every },
     .{ .module = "handle", .label = "handle.SlotPool(u64, Tag, .{ .generation = u64 }).Key", .aegis = Keys.Key, .direct = struct { instance: struct { namespace: u128, serial: u64 }, index: usize, generation: u64 }, .equal = .every },
     .{ .module = "handle", .label = "handle.Index(Tag, u32)", .aegis = a.handle.Index(Tag, u32), .direct = u32, .equal = .every },
+    .{ .module = "handle", .label = "handle.SlotPool(u64, Tag, .{ .generation = u32, .compact = true }).Key", .aegis = CompactKeys.Key, .direct = u64, .equal = .every },
+    .{ .module = "handle", .label = "handle.SlotPool(u64, Tag, .{ .generation = u32, .compact = true }).OptionalHandle", .aegis = CompactKeys.OptionalHandle, .direct = u64, .equal = .every },
+    .{ .module = "handle", .label = "handle.IndexList(u64, Index(Tag, u32))", .aegis = a.handle.IndexList(u64, RowIndex), .direct = struct { region: DirectRegion, items: []u64 }, .equal = .unchecked },
+    .{ .module = "handle", .label = "handle.IndexSet(Index(Tag, u32))", .aegis = a.handle.IndexSet(RowIndex), .direct = struct { region: DirectRegion, words: []usize, used: usize }, .equal = .unchecked },
+    .{ .module = "input", .label = "input.NonEmpty(u8)", .aegis = a.input.NonEmpty(u8), .direct = []const u8, .equal = .every },
+    .{ .module = "input", .label = "input.Finite(f64)", .aegis = a.input.Finite(f64), .direct = f64, .equal = .every },
     .{ .module = "input", .label = "input.Untrusted([]const u8)", .aegis = a.input.Untrusted([]const u8), .direct = []const u8, .equal = .every },
     .{ .module = "input", .label = "input.Untrusted(u32)", .aegis = a.input.Untrusted(u32), .direct = u32, .equal = .every },
     .{ .module = "err", .label = "err.Context(Frame, 4)", .aegis = a.err.Context(Frame, 4), .direct = struct { buffer: [4]Frame, len: usize, truncated: bool }, .equal = .every },

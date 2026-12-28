@@ -57,6 +57,33 @@ export fn baselineGapsSharedIoRelease(io: *const std.Io, owner: *c.DirectHandle)
 export fn wrapperGapsSharedIoRelease(io: *const std.Io, owner: *c.IoHandle) void {
     c.sharedIoRelease(true, io, owner);
 }
+export fn baselineGapsSharedUpgrade(weak: *const c.DirectWatchedHandle) ?*anyopaque {
+    const handle = c.sharedUpgrade(false, weak) orelse return null;
+    return handle.block;
+}
+export fn wrapperGapsSharedUpgrade(weak: *const c.WatchedHandle.Weak) ?*anyopaque {
+    const handle = c.sharedUpgrade(true, weak) orelse return null;
+    // The handle's block, as the baseline returns its own; the upgrade stays observable to the codegen comparison
+    return handle.aegis_memory.aegis_block;
+}
+export fn baselineGapsSharedWeakRelease(owner: *c.DirectWatchedHandle) void {
+    c.sharedWeakRelease(false, owner);
+}
+export fn wrapperGapsSharedWeakRelease(owner: *c.WatchedHandle) void {
+    c.sharedWeakRelease(true, owner);
+}
+export fn baselineGapsBarrierWait(io: *const std.Io, owner: *c.DirectBarrier) bool {
+    return c.barrierWait(false, io.*, owner);
+}
+export fn wrapperGapsBarrierWait(io: *const std.Io, owner: *a.Barrier) bool {
+    return c.barrierWait(true, io.*, owner);
+}
+export fn baselineGapsLockedMemory(owner: *const c.DirectPages, out: *[]u8) void {
+    out.* = c.lockedMemory(false, owner);
+}
+export fn wrapperGapsLockedMemory(owner: *const a.secret.LockedMemory, out: *[]u8) void {
+    out.* = c.lockedMemory(true, owner);
+}
 export fn baselineGapsOwnedFrom(source: *c.Payload, fail: bool) void {
     c.ownedFrom(false, source, fail);
 }
@@ -333,6 +360,9 @@ comptime {
     std.debug.assert(@sizeOf(c.Handle) == @sizeOf(c.DirectHandle));
     std.debug.assert(@sizeOf(a.Atomic(c.Hits)) == @sizeOf(std.atomic.Value(u32)));
     std.debug.assert(@alignOf(a.Atomic(c.Hits)) == @alignOf(std.atomic.Value(u32)));
+    std.debug.assert(@sizeOf(c.DirectWatched) == @sizeOf(@typeInfo(@FieldType(@FieldType(c.WatchedHandle, "aegis_memory"), "aegis_block")).pointer.child));
+    std.debug.assert(@sizeOf(c.DirectBarrier) == @sizeOf(a.Barrier));
+    std.debug.assert(@sizeOf(c.DirectPages) == @sizeOf(a.secret.LockedMemory));
     std.debug.assert(@sizeOf(base.DirectBudget) == @sizeOf(a.bounded.Budget(u64)));
     std.debug.assert(@sizeOf(c.DirectBlock) == @sizeOf(@typeInfo(@FieldType(c.Handle, "aegis_block")).pointer.child));
 }
