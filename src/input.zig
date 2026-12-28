@@ -73,6 +73,7 @@ fn frozen(comptime T: type) void {
         },
         .array => |a| frozen(a.child),
         .optional => |o| frozen(o.child),
+        .error_union => |e| frozen(e.payload),
         else => {},
     }
 }
