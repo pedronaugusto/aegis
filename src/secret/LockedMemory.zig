@@ -68,8 +68,7 @@ pub fn init(len: units.Bytes(usize), comptime options: Options) InitError(option
 
 /// The pages between the guards.
 fn between(self: *const LockedMemory) pages.Pages {
-    const page = std.heap.pageSize();
-    return @alignCast(self.aegis_pages[page .. self.aegis_pages.len - page]); // safe: a page past a page boundary
+    return pages.inside(self.aegis_pages);
 }
 
 /// The locked bytes, zero when they are taken, until `deinit`: `Region.fixed(locked.memory())` places

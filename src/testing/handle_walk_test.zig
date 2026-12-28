@@ -262,7 +262,8 @@ test "a maker may insert into the pool it builds in" {
 }
 
 test "a compact key is 8 bytes, goes out as an integer and comes back, and a stale one is refused" {
-    comptime std.debug.assert(@sizeOf(Compact.Key) == 8 and @sizeOf(Compact.OptionalHandle) == 8);
+    comptime std.debug.assert(@sizeOf(Compact.Key) == 8);
+    comptime std.debug.assert(@sizeOf(Compact.OptionalHandle) == 8);
     var pool = try made(Compact);
     defer pool.deinit(ignore);
     var value: u32 = 7;

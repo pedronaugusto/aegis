@@ -187,14 +187,14 @@ const Least = struct {
 };
 
 fn queueTrace(_: void, c: *shake.Case) anyerror!void {
-    const N = 7;
-    var queue: b.PriorityQueue(u32, N, Least) = .init;
+    const room = 7;
+    var queue: b.PriorityQueue(u32, room, Least) = .init;
     var model: std.ArrayList(u32) = .empty; // sorted, the greatest first
     defer model.deinit(t.allocator);
     for (0..128) |_| {
         if (shake.gen.boolean(c.source)) {
             const value = shake.gen.intRange(c.source, u32, 0, 9);
-            if (model.items.len == N) {
+            if (model.items.len == room) {
                 try t.expectError(error.Full, queue.push(value));
             } else {
                 try queue.push(value);

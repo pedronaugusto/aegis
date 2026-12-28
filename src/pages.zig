@@ -33,6 +33,12 @@ pub fn reserve(length: usize) error{OutOfMemory}!Pages {
     return posix.mmap(null, length, .{}, reservation, -1, 0) catch return error.OutOfMemory;
 }
 
+/// The pages of `whole` between its first and its last, which guard them.
+pub fn inside(whole: Pages) Pages {
+    const page = std.heap.pageSize();
+    return paged(whole.ptr + page, whole.len - 2 * page);
+}
+
 /// Gives a reservation back: `committed` is its committed start, `reservation_len` its length.
 pub fn release(committed: []u8, reservation_len: usize) void {
     const memory = paged(committed.ptr, reservation_len);

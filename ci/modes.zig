@@ -467,7 +467,7 @@ fn denseMakerGrows(_: std.process.Init) !void {
     const Maker = struct {
         fn grow(map: *Map, _: Map.Key, value: *u64) void {
             var more: u64 = 2;
-            _ = map.insert(&more) catch return;
+            _ = map.insert(&more) catch |err| @panic(@errorName(err));
             value.* = 1;
         }
     };

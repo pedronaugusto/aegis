@@ -10,7 +10,7 @@ pub fn main() !void {
     // for it elsewhere does not compile, so what the program gets is written here.
     var locked = LockedMemory.init(.literal("4KiB"), .{ .undumped = LockedMemory.can_be_undumped }) catch |err| switch (err) {
         // A process may lock only so much. There is no unlocked fallback: what to do is said here.
-        error.LockedMemoryLimitExceeded, error.PermissionDenied => return std.debug.print("raise the limit on locked memory\n", .{}),
+        error.LockedMemoryLimitExceeded, error.PermissionDenied => return std.log.err("raise the limit on locked memory", .{}),
         else => return err,
     };
     defer locked.deinit(); // erases every byte

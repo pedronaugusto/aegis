@@ -83,7 +83,7 @@ fn hasFlag(flags: []const u8, flag: []const u8) bool {
 test "Linux reports the memory as locked and undumped, and the pages around it as inaccessible" {
     if (builtin.target.os.tag != .linux) return error.SkipZigTest;
     // An emulator writes this file itself, without the flags the kernel keeps.
-    if (builtin.cpu.arch != .x86_64 and builtin.cpu.arch != .aarch64) return error.SkipZigTest;
+    if (builtin.target.cpu.arch != .x86_64 and builtin.target.cpu.arch != .aarch64) return error.SkipZigTest;
     var locked = try taken(1, .{ .undumped = true });
     defer locked.deinit();
     var plain = try taken(1, .{});

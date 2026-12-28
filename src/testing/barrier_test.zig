@@ -73,7 +73,7 @@ const State = struct {
         var passed = false;
         var other = try io.concurrent(waitThenLook, .{ self, io, &passed });
         const completed = try self.barrier.wait(io);
-        // glint-ignore: Z026 -- either result is right here; what the wait gave is what is tested
+        // Either result is right here; what the wait gave is what is tested.
         other.cancel(io) catch {};
         try t.expect(completed == passed);
     }

@@ -9,15 +9,15 @@ fn nothing(_: *u32) void {}
 
 /// A list by value and the same one by pointer, fixed and allocated, against std's list.
 fn anywhere(_: void, c: *shake.Case) anyerror!void {
-    const N = 5;
-    var storage: [2][N]u32 = undefined;
-    var fixed: [2]b.Array(u32, N) = @splat(.init);
+    const room = 5;
+    var storage: [2][room]u32 = undefined;
+    var fixed: [2]b.Array(u32, room) = @splat(.init);
     var dynamic: [2]b.Buffer(u32) = .{ .initBuffer(&storage[0]), .initBuffer(&storage[1]) };
     var oracle: std.ArrayList(u32) = .empty;
     defer oracle.deinit(t.allocator);
     for (0..128) |_| {
         const value = shake.gen.int(c.source, u32);
-        const index = shake.gen.intRange(c.source, usize, 0, N + 1);
+        const index = shake.gen.intRange(c.source, usize, 0, room + 1);
         const action = shake.gen.intRange(c.source, u8, 0, 3);
         const held = oracle.items;
         inline for (.{ &fixed, &dynamic }) |pair| {
@@ -26,7 +26,7 @@ fn anywhere(_: void, c: *shake.Case) anyerror!void {
             var given = value;
             var out: u32 = 77;
             switch (action) {
-                0 => if (index > held.len or held.len == N) {
+                0 => if (index > held.len or held.len == room) {
                     const refusal: anyerror = if (index > held.len) error.OutOfBounds else error.Full;
                     try t.expectError(refusal, by_value.insert(index, value));
                     try t.expectError(refusal, by_pointer.insertFrom(index, &given));
@@ -49,7 +49,7 @@ fn anywhere(_: void, c: *shake.Case) anyerror!void {
             }
         }
         switch (action) {
-            0 => if (index <= held.len and held.len < N) try oracle.insert(t.allocator, index, value),
+            0 => if (index <= held.len and held.len < room) try oracle.insert(t.allocator, index, value),
             1 => if (index < held.len) {
                 _ = oracle.orderedRemove(index);
             },
