@@ -5,7 +5,8 @@
 //!
 //! What it does not do, on any system: a machine that hibernates writes all of its memory to disk; a
 //! forked child's copy is not locked; a debugger and a privileged process read what they like; and an
-//! access that runs from one secret into the next, inside the memory, is not caught.
+//! access that runs from one secret into the next, inside the memory, is not caught. A build with
+//! ThreadSanitizer on Linux or macOS locks nothing: its runtime answers `mlock` in the system's place.
 const LockedMemory = @This();
 const builtin = @import("builtin");
 const std = @import("std");

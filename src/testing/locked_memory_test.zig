@@ -93,11 +93,13 @@ test "Linux reports the memory as locked and undumped, and the pages around it a
     const start = @intFromPtr(locked.memory().ptr);
     const held = mappingAt(smaps, start) orelse return error.TestUnexpectedResult;
     try t.expectEqualStrings("rw-p", held.permissions);
-    try t.expect(hasFlag(held.flags, "lo") and hasFlag(held.flags, "dd"));
+    // ThreadSanitizer's runtime answers `mlock` itself and locks nothing.
+    const locks = !builtin.sanitize_thread;
+    try t.expect(hasFlag(held.flags, "lo") == locks and hasFlag(held.flags, "dd"));
     for ([_]usize{ start - 1, start + locked.memory().len }) |guard| {
         const outside = mappingAt(smaps, guard) orelse return error.TestUnexpectedResult;
         try t.expectEqualStrings("---p", outside.permissions);
     }
     const dumped = mappingAt(smaps, @intFromPtr(plain.memory().ptr)) orelse return error.TestUnexpectedResult;
-    try t.expect(hasFlag(dumped.flags, "lo") and !hasFlag(dumped.flags, "dd"));
+    try t.expect(hasFlag(dumped.flags, "lo") == locks and !hasFlag(dumped.flags, "dd"));
 }
