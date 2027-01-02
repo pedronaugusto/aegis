@@ -130,11 +130,13 @@ test "a growing list reserves what it is told, or a step ahead" {
     try list.reserve(500);
     try t.expectEqual(500, list.capacity());
     // A maximum past what memory can address is refused by the allocator, not by a wrapped size.
+    // The most entries whose bytes an address can count: no system has them, of 32 bits or 64. Half of
+    // that is 2 GiB on 32 bits, which Linux grants.
     var broad: b.List([64]u8) = .init(t.allocator, std.math.maxInt(usize));
     defer broad.deinit(struct {
         fn none(_: *[64]u8) void {}
     }.none);
-    try t.expectError(error.OutOfMemory, broad.reserve(std.math.maxInt(usize) / 128));
+    try t.expectError(error.OutOfMemory, broad.reserve(std.math.maxInt(usize) / 64));
     try t.expectError(error.Full, broad.reserve(std.math.maxInt(usize) / 64 + 1));
     try t.expectError(error.Full, broad.reserveUnused(std.math.maxInt(usize)));
 }
