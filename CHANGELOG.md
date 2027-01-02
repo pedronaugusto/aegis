@@ -4,6 +4,10 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 
 ## [Unreleased]
 
+### Breaking
+
+- `lint_rules` names `bounded.List`: its internal field is aegis's alone (A001), and A012, where a project selects it, offers it first in place of std's lists, so the texts of A012's reports are others. Migration: a tool that compares those texts takes the new ones; one that reads the rules by declaration needs nothing.
+
 ### Added
 
 - `bounded.List(T)`: a list that grows by itself, in steps, up to the maximum given to `init(gpa, maximum)`. `append`, `appendSlice`, `insert`, `print` and `toOwnedSlice` read as `std.ArrayList`'s do; a refusal, `Full` or `OutOfMemory`, changes nothing.
