@@ -103,7 +103,7 @@ pub const lint_rules = .{
         .{ .id = .A007, .name = "shared state", .kind = .ban, .reads = .replaces, .default = true, .purpose = "std's locks, atomics and futexes outside a seam: aegis's guarded types are the answer" },
         .{ .id = .A008, .name = "secrets", .kind = .ban, .reads = .replaces, .default = true, .purpose = "std's secret keys, zeroing and constant-time comparisons outside a seam: Secret, SecretBytes, secret.wipe and secret's comparisons are the answer" },
         .{ .id = .A009, .name = "input seam", .kind = .ban, .reads = .replaces, .default = true, .purpose = "where bytes from outside enter (a reader made over a file, a pipe or a socket; a direct file, link, process or descriptor read) only in a declared input seam, so a program's input entry points are few, named and counted; whether what enters leaves as input.Untrusted is design review's, not this rule's" },
-        .{ .id = .A012, .name = "bounded containers", .kind = .ban, .reads = .replaces, .default = false, .purpose = "where a project selects it, a std container that grows without a stated limit: bounded's Array, Buffer, Ring and RingBuffer hold a capacity the program states" },
+        .{ .id = .A012, .name = "bounded containers", .kind = .ban, .reads = .replaces, .default = false, .purpose = "where a project selects it, a std container that grows without a stated limit: bounded's List, Array, Buffer, Ring and RingBuffer hold no more than the program states" },
         .{ .id = .A011, .name = "units", .kind = .ban, .reads = .replaces, .default = true, .purpose = "std's raw time conversions and per-unit constants outside a seam: units.Duration and units.Instant are the answer" },
         .{ .id = .A013, .name = "contracts", .kind = .ban, .reads = .replaces, .default = true, .purpose = "std.debug.assert is gone in ReleaseFast: aegis's assert keeps the contract in every build" },
         .{ .id = .A015, .name = "owned handles", .kind = .ban, .reads = .replaces, .default = true, .purpose = "a std handle held by value in a field is an owner nothing checks: own.OwnedIo releases it" },
@@ -152,6 +152,7 @@ pub const lint_rules = .{
         .{ .type = bounded.Array, .internal = .{ .aegis_storage, .aegis_used } },
         .{ .type = bounded.Ring, .internal = .{ .aegis_storage, .aegis_head, .aegis_used } },
         .{ .type = bounded.Buffer, .internal = .{ .aegis_storage, .aegis_gpa, .aegis_maximum, .aegis_used } },
+        .{ .type = bounded.List, .internal = .{.aegis_buffer} },
         .{ .type = bounded.RingBuffer, .internal = .{ .aegis_storage, .aegis_gpa, .aegis_maximum, .aegis_head, .aegis_used } },
         .{ .type = bounded.Limit, .internal = .{.aegis_maximum} },
         .{ .type = bounded.Budget, .internal = .{ .aegis_ceiling, .aegis_taken, .aegis_unsettled } },
@@ -285,10 +286,10 @@ pub const lint_rules = .{
         // A012: growth with a stated limit, where a project selects it. std's maps and priority
         // queues, reserved to a size, are the answer where a capacity is known only at run time, and
         // MultiArrayList has no bounded form here, so they are not named.
-        .{ .rule = .A012, .decl = std.ArrayList, .with = .{ bounded.Array, bounded.Buffer }, .why = "a list that grows without a limit: bounded.Array holds its capacity inline, bounded.Buffer over memory the caller states" },
-        .{ .rule = .A012, .decl = std.array_list.Aligned, .with = .{ bounded.Array, bounded.Buffer }, .why = "a list that grows without a limit: bounded.Array holds its capacity inline, bounded.Buffer over memory the caller states" },
-        .{ .rule = .A012, .decl = std.array_list.Managed, .with = .{ bounded.Array, bounded.Buffer }, .why = "a list that grows without a limit: bounded.Array holds its capacity inline, bounded.Buffer over memory the caller states" },
-        .{ .rule = .A012, .decl = std.array_list.AlignedManaged, .with = .{ bounded.Array, bounded.Buffer }, .why = "a list that grows without a limit: bounded.Array holds its capacity inline, bounded.Buffer over memory the caller states" },
+        .{ .rule = .A012, .decl = std.ArrayList, .with = .{ bounded.List, bounded.Array, bounded.Buffer }, .why = "a list that grows without a limit: bounded.List grows by itself up to a maximum the caller states, bounded.Array holds its capacity inline, bounded.Buffer over memory the caller states" },
+        .{ .rule = .A012, .decl = std.array_list.Aligned, .with = .{ bounded.List, bounded.Array, bounded.Buffer }, .why = "a list that grows without a limit: bounded.List grows by itself up to a maximum the caller states, bounded.Array holds its capacity inline, bounded.Buffer over memory the caller states" },
+        .{ .rule = .A012, .decl = std.array_list.Managed, .with = .{ bounded.List, bounded.Array, bounded.Buffer }, .why = "a list that grows without a limit: bounded.List grows by itself up to a maximum the caller states, bounded.Array holds its capacity inline, bounded.Buffer over memory the caller states" },
+        .{ .rule = .A012, .decl = std.array_list.AlignedManaged, .with = .{ bounded.List, bounded.Array, bounded.Buffer }, .why = "a list that grows without a limit: bounded.List grows by itself up to a maximum the caller states, bounded.Array holds its capacity inline, bounded.Buffer over memory the caller states" },
         .{ .rule = .A012, .decl = std.Deque, .with = .{ bounded.Ring, bounded.RingBuffer }, .why = "a queue that grows without a limit: bounded.Ring holds its capacity inline, bounded.RingBuffer over memory the caller states" },
         // A021: every acquisition ranked, where a project selects it.
         .{ .rule = .A021, .decl = .{ .generic = Guarded, .member = .acquire }, .with = .{ .generic = Order, .member = .Ordered }, .why = "an unranked acquisition: Order's ordered lock checks the rank" },

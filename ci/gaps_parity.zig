@@ -246,6 +246,24 @@ export fn baselineGapsBufferFull(owner: *const base.DirectBuffer) bool {
 export fn wrapperGapsBufferFull(owner: *const a.bounded.Buffer(u64)) bool {
     return c.bufferFull(true, owner);
 }
+export fn baselineGapsListAppend(owner: *base.DirectBuffer, input: u64) bool {
+    return c.listAppend(false, owner, input);
+}
+export fn wrapperGapsListAppend(owner: *a.bounded.List(u64), input: u64) bool {
+    return c.listAppend(true, owner, input);
+}
+export fn baselineGapsBufferAppendSlice(owner: *base.DirectBuffer, input: [*]const u64, len: usize) bool {
+    return c.bufferAppendSlice(false, owner, input[0..len]);
+}
+export fn wrapperGapsBufferAppendSlice(owner: *a.bounded.Buffer(u64), input: [*]const u64, len: usize) bool {
+    return c.bufferAppendSlice(true, owner, input[0..len]);
+}
+export fn baselineGapsListOwned(owner: *base.DirectBuffer, out: *[]u64) bool {
+    return c.listOwned(false, owner, out);
+}
+export fn wrapperGapsListOwned(owner: *a.bounded.List(u64), out: *[]u64) bool {
+    return c.listOwned(true, owner, out);
+}
 export fn baselineGapsBudgetKeeping(owner: *base.DirectBudget, amount: u64, kept: u64) bool {
     return c.budgetKeeping(false, owner, amount, kept);
 }

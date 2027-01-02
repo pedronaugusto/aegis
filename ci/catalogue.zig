@@ -289,7 +289,7 @@ pub const modules = [_]Module{
         .names = &.{"bounded"},
         .release = "storage and counters, as hand-written",
         .always = "`Full`, `Empty`, `OutOfBounds` and `LimitExceeded` returned; a map's search ends within its capacity, however the keys hash; a budget never holds more than its maximum; a reservation underflow stops",
-        .kernels = &.{ "guarded_bounded_array", "guarded_bounded_queue", "guarded_bounded_buffer", "guarded_bounded_budget", "guarded_bounded_ring_buffer", "guarded_bounded_limit", "gaps_exceeds", "gaps_buffer_capacity", "gaps_buffer_full", "gaps_budget_keeping", "gaps_budget_charged" },
+        .kernels = &.{ "guarded_bounded_array", "guarded_bounded_queue", "guarded_bounded_buffer", "guarded_bounded_budget", "guarded_bounded_ring_buffer", "guarded_bounded_limit", "gaps_exceeds", "gaps_buffer_capacity", "gaps_buffer_full", "gaps_list_append", "gaps_buffer_append_slice", "gaps_list_owned", "gaps_budget_keeping", "gaps_budget_charged" },
         .example = "examples/bounded.zig",
     },
     .{

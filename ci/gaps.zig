@@ -412,6 +412,57 @@ pub fn bufferFull(comptime wrapped: bool, owner: if (wrapped) *const a.bounded.B
     if (wrapped) return owner.isFull();
     return owner.used == owner.storage.len;
 }
+/// How a hand-written list takes more memory: half as much again and a cache line, within its maximum, in place
+/// where the allocator can.
+fn directGrow(owner: *base.DirectBuffer, more: usize) error{ OutOfMemory, Full }!void {
+    if (more <= owner.storage.len - owner.used) return;
+    if (more > owner.maximum - owner.used) return error.Full;
+    const least = owner.used + more;
+    const wanted = @min(owner.maximum, least +| (least / 2 + std.atomic.cache_line / @sizeOf(u64)));
+    owner.storage = try directResized(owner.gpa.?, owner.storage, owner.used, wanted);
+}
+noinline fn directResized(gpa: std.mem.Allocator, storage: []u64, used: usize, wanted: usize) error{OutOfMemory}![]u64 {
+    if (gpa.remap(storage, wanted)) |same| return same;
+    const fresh = try gpa.alloc(u64, wanted);
+    @memcpy(fresh[0..used], storage[0..used]);
+    gpa.free(storage);
+    return fresh;
+}
+pub fn listAppend(comptime wrapped: bool, owner: if (wrapped) *a.bounded.List(u64) else *base.DirectBuffer, input: u64) bool {
+    if (wrapped) {
+        owner.append(input) catch return false;
+        return true;
+    }
+    if (owner.used == owner.storage.len) directGrow(owner, 1) catch return false;
+    owner.storage[owner.used] = input;
+    owner.used += 1;
+    return true;
+}
+pub fn bufferAppendSlice(comptime wrapped: bool, owner: if (wrapped) *a.bounded.Buffer(u64) else *base.DirectBuffer, input: []const u64) bool {
+    if (wrapped) {
+        owner.appendSlice(input) catch return false;
+        return true;
+    }
+    if (input.len > owner.storage.len - owner.used) return false;
+    @memcpy(owner.storage[owner.used..][0..input.len], input);
+    owner.used += input.len;
+    return true;
+}
+pub fn listOwned(comptime wrapped: bool, owner: if (wrapped) *a.bounded.List(u64) else *base.DirectBuffer, out: *[]u64) bool {
+    if (wrapped) {
+        out.* = owner.toOwnedSlice() catch return false;
+        return true;
+    }
+    out.* = directOwned(owner) catch return false;
+    return true;
+}
+fn directOwned(owner: *base.DirectBuffer) error{OutOfMemory}![]u64 {
+    const used = owner.used;
+    const owned = if (used == owner.storage.len) owner.storage else try directResized(owner.gpa.?, owner.storage, used, used);
+    owner.storage = &.{};
+    owner.used = 0;
+    return owned;
+}
 /// An ordinary admission that keeps room for the control path; the reservation it grants is dropped unreleased,
 /// as the hand-written count is.
 pub fn budgetKeeping(comptime wrapped: bool, owner: if (wrapped) *a.bounded.Budget(u64) else *base.DirectBudget, amount: u64, kept: u64) bool {

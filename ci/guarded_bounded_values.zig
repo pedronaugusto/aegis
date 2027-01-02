@@ -30,6 +30,13 @@ export fn pure(seed: u64) u64 {
     reservation.release();
     var owner = a.own.Owned(u64, cleanup).init(output);
     owner.take(&output);
+    var memory: [256]u8 = undefined;
+    var fixed: std.heap.FixedBufferAllocator = .init(&memory);
+    var text: a.bounded.List(u8) = .init(fixed.allocator(), 32);
+    text.append('v') catch return 0;
+    text.print("{d}", .{seed}) catch return 0;
+    const owned = text.toOwnedSlice() catch return 0;
+    output +%= owned.len;
     var confined = a.Confined(u64).init(@fromBackingInt(@intCast(1)), output);
     return confined.value(@fromBackingInt(@intCast(1))).*;
 }

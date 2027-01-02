@@ -4,6 +4,11 @@ All notable changes are documented here, following Keep a Changelog 1.1.0.
 
 ## [Unreleased]
 
+### Added
+
+- `bounded.List(T)`: a list that grows by itself, in steps, up to the maximum given to `init(gpa, maximum)`. `append`, `appendSlice`, `insert`, `print` and `toOwnedSlice` read as `std.ArrayList`'s do; a refusal, `Full` or `OutOfMemory`, changes nothing.
+- `bounded.Buffer(T)`: `appendSlice` and, for bytes, `print`, each all of it or nothing, in the room there is.
+
 ## [0.7.0] - 2026-12-28
 
 ### Breaking

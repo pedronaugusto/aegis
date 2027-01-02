@@ -108,6 +108,19 @@ const cases = [_]Case{
     \\    _ = list.pop();
     \\}
     },
+    .{ .name = "append_slice_refuses_moveInto", .message = "declares moveInto: use appendFrom for each", .source =
+    \\const a = @import("aegis");
+    \\const Charge = a.bounded.Budget(u32).Reservation;
+    \\export fn bad(list: *a.bounded.Buffer(Charge), charge: *Charge) void {
+    \\    list.appendSlice(charge[0..1]) catch return;
+    \\}
+    },
+    .{ .name = "print_refuses_other_than_bytes", .message = "print writes bytes, and this holds u16", .source =
+    \\const a = @import("aegis");
+    \\export fn bad(list: *a.bounded.Buffer(u16)) void {
+    \\    list.print("text", .{}) catch return;
+    \\}
+    },
     .{ .name = "push_by_value_refuses_moveInto", .message = "declares moveInto: use pushFrom", .source =
     \\const a = @import("aegis");
     \\const Charge = a.bounded.Budget(u32).Reservation;

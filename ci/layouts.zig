@@ -109,6 +109,7 @@ pub const rows = [_]Row{
     .{ .module = "bounded", .label = "bounded.Array(u64, 4)", .aegis = a.bounded.Array(u64, 4), .direct = struct { storage: [4]u64, used: usize }, .equal = .every },
     .{ .module = "bounded", .label = "bounded.Ring(u64, 4)", .aegis = a.bounded.Ring(u64, 4), .direct = struct { storage: [4]u64, head: usize, used: usize }, .equal = .every },
     .{ .module = "bounded", .label = "bounded.Buffer(u64)", .aegis = a.bounded.Buffer(u64), .direct = struct { storage: []u64, gpa: ?std.mem.Allocator, maximum: usize, used: usize }, .equal = .every },
+    .{ .module = "bounded", .label = "bounded.List(u64)", .aegis = a.bounded.List(u64), .direct = struct { storage: []u64, gpa: ?std.mem.Allocator, maximum: usize, used: usize }, .equal = .every },
     .{ .module = "bounded", .label = "bounded.Limit(u32)", .aegis = a.bounded.Limit(u32), .direct = u32, .equal = .every },
     .{ .module = "bounded", .label = "bounded.Budget(u32)", .aegis = a.bounded.Budget(u32), .direct = struct { ceiling: u32, taken: u32 }, .equal = .release },
     .{ .module = "bounded", .label = "bounded.Budget(u32).Reservation", .aegis = a.bounded.Budget(u32).Reservation, .direct = struct { budget: *anyopaque, amount: u32 }, .equal = .release },

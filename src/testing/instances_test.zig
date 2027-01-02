@@ -89,6 +89,7 @@ const made = .{
     .{ "bounded.Array", aegis.bounded.Array(u8, 4) },
     .{ "bounded.Ring", aegis.bounded.Ring(u8, 4) },
     .{ "bounded.Buffer", aegis.bounded.Buffer(u8) },
+    .{ "bounded.List", aegis.bounded.List(u8) },
     .{ "bounded.RingBuffer", aegis.bounded.RingBuffer(u8) },
     .{ "bounded.Map", aegis.bounded.Map(u8, u32, 4, std.hash_map.AutoContext(u8)) },
     .{ "bounded.Set", aegis.bounded.Set(u8, 4, std.hash_map.AutoContext(u8)) },
